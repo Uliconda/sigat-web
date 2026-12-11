@@ -65,6 +65,7 @@ Aplica las migraciones de `supabase/migrations/` en orden:
 | `20261107000000_eliminar_personal.sql` | Función `eliminar_personal(p_id)` |
 | `20261119000000_edificios.sql` | Catálogo `edificios`/`espacios`, ubicación de cada equipo y asignación masiva (`asignar_ubicacion`) |
 | `20261119120000_areas.sql` | Tercer nivel `areas` (departamento / área dentro de un espacio) y `asignar_ubicacion` con área |
+| `20261211000000_movimientos_equipo.sql` | Trazabilidad de equipos: `movimientos_equipo` (préstamos, devoluciones, estado, ubicación y mantenimiento), llenada por trigger y visible solo para admins; copia los movimientos previos de `historial`. `update_equipo` acepta `responsiva_aceptada_en` de usuarios normales |
 
 También se pueden ejecutar a mano, en ese orden, desde el **SQL Editor**; son
 re-ejecutables.

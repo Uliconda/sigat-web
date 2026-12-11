@@ -11,6 +11,7 @@ import type {
   Historial,
   HistorialData,
   HistorialRow,
+  MovimientoEquipo,
   Perfil,
   PerfilRow,
   Personal,
@@ -157,6 +158,17 @@ export async function getHistorialEquipo(idEquipo: string): Promise<Historial[]>
     .order("fecha", { ascending: false });
   throwIfError(error);
   return ((data ?? []) as HistorialRow[]).map(mapRecord);
+}
+
+export async function getMovimientosEquipo(idEquipo: string): Promise<MovimientoEquipo[]> {
+  const { data, error } = await supabase
+    .from("movimientos_equipo")
+    .select("id, equipo_id, equipo_nombre, tipo, antes, despues, detalle, realizado_por_nombre, fecha_evento, fecha_registro, origen")
+    .eq("equipo_id", idEquipo)
+    .order("fecha_evento", { ascending: false })
+    .order("fecha_registro", { ascending: false });
+  throwIfError(error);
+  return (data ?? []) as MovimientoEquipo[];
 }
 
 export async function updateEquipo(id: string, changes: Partial<EquipoData>): Promise<void> {

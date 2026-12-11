@@ -131,3 +131,19 @@ export interface Area {
   espacio_id: string;
   nombre: string;
 }
+
+export type TipoMovimiento = "prestamo" | "devolucion" | "estado" | "ubicacion" | "mantenimiento";
+
+export interface MovimientoEquipo {
+  id: string;
+  equipo_id: string;
+  equipo_nombre: string | null;
+  tipo: TipoMovimiento;
+  antes: Record<string, string | null> | null;
+  despues: Record<string, string | null> | null;
+  detalle: string | null;
+  realizado_por_nombre: string | null;
+  fecha_evento: string;
+  fecha_registro: string;
+  origen: "sistema" | "heredado";
+}

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import QRCode from "qrcode";
 import Swal from "sweetalert2";
 import { DialogoUbicacion } from "../components/DialogoUbicacion";
+import { HistorialEquipo } from "../components/HistorialEquipo";
 import { PanelEdificios } from "../components/PanelEdificios";
 import Sidebar from "../components/Sidebar";
 import { ESTADOS, esEstado } from "../constants/estados";
@@ -50,6 +51,7 @@ export default function Inventory() {
   const [subcategoria, setSubcategoria] = useState<string | null>(null);
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [asignando, setAsignando] = useState(false);
+  const [historialId, setHistorialId] = useState<string | null>(null);
   const [agrupar, setAgrupar] = useState(true);
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
 
@@ -430,6 +432,7 @@ export default function Inventory() {
 
       <td className="centrado">
         <div className="inventario-fila-acciones">
+          <button type="button" onClick={() => setHistorialId(item.id)} className="inventario-accion" title="Ver préstamos, cambios de estado, ubicación y mantenimientos" aria-label={`Ver historial de ${item.id}`}>🕓 Historial</button>
           {!esEstado(item.estado, ESTADOS.FUERA_DE_SERVICIO) ? (
             <>
               <button type="button" onClick={() => handleToggleStatus(item)} className="inventario-accion" title="Cambiar estado (Prestar/Devolver)">🔄 Estado</button>
@@ -663,6 +666,13 @@ export default function Inventory() {
           )}
         </div>
       </main>
+
+      {historialId && equipos.some((e) => e.id === historialId) && (
+        <HistorialEquipo
+          equipo={equipos.find((e) => e.id === historialId)!}
+          onCerrar={() => setHistorialId(null)}
+        />
+      )}
 
       {asignando && (
         <DialogoUbicacion
