@@ -1,4 +1,3 @@
-/* ===== Encabezado ===== */
 .dashboard-encabezado {
   align-items: center;
   gap: 12px;
@@ -39,7 +38,6 @@
   background: var(--hover-bg);
 }
 
-/* ===== Títulos de sección ===== */
 .dashboard-seccion {
   margin: 8px 0 12px;
   font-size: 18px;
@@ -52,7 +50,6 @@
   color: var(--text-muted);
 }
 
-/* ===== Tarjetas del contador ===== */
 .dashboard-metricas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
@@ -82,7 +79,6 @@
   height: 46px;
   border-radius: 10px;
   font-size: 22px;
-  /* Fondo suave del mismo color de la tarjeta; funciona en claro y oscuro. */
   background: color-mix(in srgb, var(--metrica-color) 15%, transparent);
 }
 
@@ -105,7 +101,6 @@
   color: var(--text-muted);
 }
 
-/* ===== Gráficas ===== */
 .dashboard-graficas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
@@ -135,7 +130,6 @@
   min-width: 0;
 }
 
-/* Quita el recuadro de foco que el navegador dibuja al hacer clic en la gráfica. */
 .dashboard-grafica .recharts-wrapper:focus,
 .dashboard-grafica .recharts-surface:focus,
 .dashboard-grafica .recharts-sector:focus {
@@ -156,7 +150,6 @@
   text-align: center;
 }
 
-/* ===== Dona de estados ===== */
 .dashboard-dona {
   display: flex;
   flex-wrap: wrap;
@@ -229,7 +222,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ===== Tabla de equipos prestados ===== */
 .dashboard-tabla {
   width: 100%;
   border-collapse: collapse;

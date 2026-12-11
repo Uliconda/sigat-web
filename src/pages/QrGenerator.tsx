@@ -1,4 +1,3 @@
-// src/pages/QrGenerator.tsx
 import { useState, useRef } from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import Sidebar from "../components/Sidebar";
@@ -6,16 +5,14 @@ import "./QrGenerator.css";
 
 export default function QrGenerator() {
 const [equipmentId, setEquipmentId] = useState("");
-const qrRef = useRef<HTMLDivElement>(null); // Referencia para poder descargar la imagen
+const qrRef = useRef<HTMLDivElement>(null);
 
-// Función para descargar el QR como imagen PNG
 const downloadQR = () => {
 if (!equipmentId.trim()) {
     alert("Por favor, ingresa un ID válido antes de descargar.");
     return;
 }
 
-// Buscamos el elemento "canvas" que genera la librería qrcode.react
 const canvas = qrRef.current?.querySelector("canvas");
 if (canvas) {
     const pngUrl = canvas.toDataURL("image/png").replace("image/png", "image/octet-stream");
@@ -42,7 +39,6 @@ return (
 
     <div className="qr-contenedor">
 
-        {/* COLUMNA IZQUIERDA: Formulario */}
         <div className="qr-formulario">
         <div className="qr-campo">
             <label htmlFor="qr-id" className="qr-etiqueta">ID del Equipo</label>
@@ -65,7 +61,6 @@ return (
         </button>
         </div>
 
-        {/* COLUMNA DERECHA: Vista Previa */}
         <div className="qr-vista">
         <h3 className="qr-vista__titulo">Vista Previa</h3>
 
@@ -77,7 +72,7 @@ return (
                 size={200}
                 bgColor={"#ffffff"}
                 fgColor={"#000000"}
-                level={"H"} // Alto nivel de corrección de errores (ideal si se ensucia la etiqueta)
+                level={"H"}
                 />
                 <p className="qr-tarjeta__id">{equipmentId}</p>
             </>

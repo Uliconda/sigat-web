@@ -1,5 +1,3 @@
-// Áreas del inventario (categoría > subcategoría) para elegir qué entra en el
-// reporte PDF. Funciones puras: las usan el diálogo y el generador del PDF.
 import type { Equipo } from "../types";
 
 export const GENERAL = "GENERAL";
@@ -13,11 +11,9 @@ export const seccionDe = (equipo: Equipo) => {
   return seccion === GENERAL ? "" : seccion;
 };
 
-/** Clave de una subcategoría en la selección. */
 export const claveArea = (categoria: string, subcategoria: string) => `${categoria}|${subcategoria}`;
 
 const comparar = (a: string, b: string) => a.localeCompare(b, "es", { numeric: true });
-// Alfabético con GENERAL y SIN CATEGORÍA al final.
 const compararAreas = (a: string, b: string) => {
   const peso = (x: string) => (x === GENERAL || x === SIN_CATEGORIA ? 1 : 0);
   return peso(a) - peso(b) || comparar(a, b);
@@ -29,7 +25,6 @@ export interface AreaInventario {
   subcategorias: { nombre: string; clave: string; cantidad: number }[];
 }
 
-/** Categorías con sus subcategorías y cuántos equipos tiene cada una. */
 export function areasInventario(equipos: Equipo[]): AreaInventario[] {
   const conteo = new Map<string, Map<string, number>>();
   for (const equipo of equipos) {
@@ -53,7 +48,6 @@ export interface GrupoReporte {
   subcategorias: { nombre: string; equipos: Equipo[] }[];
 }
 
-/** Equipos de las subcategorías elegidas (vacío = todo), agrupados y ordenados por sección e ID. */
 export function equiposParaReporte(equipos: Equipo[], claves: string[]): GrupoReporte[] {
   const elegidas = new Set(claves);
   const incluidos = equipos.filter(
@@ -70,7 +64,6 @@ export function equiposParaReporte(equipos: Equipo[], claves: string[]): GrupoRe
   }));
 }
 
-/** Texto de las áreas elegidas: "CÓMPUTO (completo), MOBILIARIO > SILLAS". */
 export function describirSeleccion(areas: AreaInventario[], claves: string[]): string {
   if (claves.length === 0) return "Todo el inventario";
   const elegidas = new Set(claves);

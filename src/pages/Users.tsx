@@ -1,4 +1,3 @@
-// src/pages/Users.tsx
 import { useState, useEffect, type FormEvent } from "react";
 import { supabase } from "../config/supabase";
 import {
@@ -31,9 +30,7 @@ interface CambiosUsuario {
 const USUARIO_VACIO: NuevoUsuario = { nombre: "", email: "", password: "", rol: "usuario" };
 
 export default function Users() {
-// EXTRAEMOS user (para el ID) Y userData (para el rol)
 const { user, userData } = useAuth();
-// La página es privada: siempre hay sesión. El id se usa para no editarse/borrarse a sí mismo.
 const miId = user?.id;
 const [users, setUsers] = useState<Perfil[]>([]);
 const [loading, setLoading] = useState(false);
@@ -78,25 +75,18 @@ try {
 setLoading(false);
 };
 
-// ==========================================
-// EDITAR USUARIO (SWEETALERT) CON CAMBIO DE CONTRASEÑA
-// ==========================================
 const handleEditUser = async (usuario: Perfil) => {
-// 1. Bloquear que el superadmin se edite a sí mismo
 if (userData?.rol === "superadmin" && usuario.id === miId) {
     Swal.fire('Acción Bloqueada', 'Como Super Administrador no puedes editar tu propio perfil.', 'error');
     return;
 }
 
-// 2. Bloquear que un admin intente editar a un superadmin
 if (userData?.rol !== "superadmin" && usuario.rol === "superadmin") {
     Swal.fire('Acceso Denegado', 'No tienes permisos para modificar a un Super Administrador.', 'error');
     return;
 }
 
-// Identificamos si el usuario se está editando a sí mismo (para el caso del admin)
 const isSelfEdit = usuario.id === miId;
-// Un admin no puede cambiar su propio rol
 const canChangeRole = userData?.rol === "superadmin" || !isSelfEdit;
 
 const { value: formValues } = await Swal.fire<CambiosUsuario>({
@@ -139,13 +129,11 @@ const { value: formValues } = await Swal.fire<CambiosUsuario>({
 });
 
 if (formValues) {
-    // 3. Validación extra por si se manipula el HTML
     if (userData?.rol !== "superadmin" && formValues.rol === "superadmin") {
     Swal.fire('Acceso Denegado', 'No tienes permisos para otorgar el rol de Super Administrador.', 'error');
     return;
     }
 
-    // 4. Validación extra: Evitar que el admin se quite su propio rol por código
     if (!canChangeRole && formValues.rol !== usuario.rol) {
     Swal.fire('Acción Bloqueada', 'No puedes cambiar tu propio rol.', 'error');
     return;
@@ -157,7 +145,6 @@ if (formValues) {
         rol: formValues.rol
     });
 
-    // ENVIAR CORREO SI EL CHECKBOX ESTÁ MARCADO
     if (formValues.resetPassword) {
         await solicitarRecuperacion(usuario.email);
         Swal.fire({ 
@@ -170,7 +157,6 @@ if (formValues) {
     } else {
         Swal.fire({ icon: 'success', title: '¡Actualizado!', timer: 2000, showConfirmButton: false });
     }
-
     } catch (error) {
     console.error("Error al editar:", error);
     Swal.fire('No se pudieron guardar los cambios', mensajeDeError(error), 'error');
@@ -178,17 +164,12 @@ if (formValues) {
 }
 };
 
-// ==========================================
-// ELIMINAR USUARIO
-// ==========================================
 const handleDeleteUser = async (targetUser: Perfil) => {
-// 1. Evitar que el usuario se borre a sí mismo
 if (targetUser.id === miId) {
     Swal.fire('Acción Bloqueada', 'Por seguridad, no puedes eliminar tu propia cuenta.', 'error');
     return;
 }
 
-// 2. Validaciones de seguridad de roles
 const isSuperAdmin = userData?.rol === "superadmin";
 const isAdminDeletingNormalUser = userData?.rol === "admin" && targetUser.rol === "usuario";
 
@@ -251,7 +232,6 @@ return (
             </tr>
             </thead>
             <tbody>
-            {/* EL FILTRO FANTASMA: Solo ves a los Super Admins si tú eres Super Admin */}
             {users
                 .filter((u) => userData?.rol === "superadmin" || u.rol !== "superadmin")
                 .map((u) => (
@@ -264,14 +244,12 @@ return (
 
                 <td className="centrado">
                     <div className="usuarios-acciones">
-                    {/* Botón de Editar: Se oculta para el propio Super Admin */}
                     {(userData?.rol === "admin" || userData?.rol === "superadmin") && !(userData?.rol === "superadmin" && u.id === miId) && (
                         <button type="button" onClick={() => handleEditUser(u)} className="usuarios-boton usuarios-boton--editar">
                         Editar
                         </button>
                     )}
 
-                    {/* Botón de Eliminar condicionado por rol Y bloqueando la cuenta propia */}
                     {u.id !== miId && (userData?.rol === "superadmin" || (userData?.rol === "admin" && u.rol === "usuario")) && (
                         <button type="button" onClick={() => handleDeleteUser(u)} className="usuarios-boton usuarios-boton--borrar">
                         Borrar

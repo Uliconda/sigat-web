@@ -1,4 +1,3 @@
-// src/components/Sidebar.tsx
 import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "../config/supabase";
@@ -18,7 +17,6 @@ const MENU = [
   { name: "QR", path: "/qr", icon: "🔳" },
 ];
 
-// Misma regla que la pantalla de Mantenimiento (ver utils/mantenimiento.ts).
 const contarUrgentes = (equipos: Equipo[]): number => {
   const ahora = Date.now();
   return equipos.filter((equipo) => esUrgente(equipo, ahora)).length;
@@ -31,7 +29,6 @@ export default function Sidebar() {
   const [abierto, setAbierto] = useState(false);
   const [rutaAbierta, setRutaAbierta] = useState(location.pathname);
 
-  // Al cambiar de página el menú del celular se cierra solo.
   if (abierto && rutaAbierta !== location.pathname) {
     setAbierto(false);
   }
@@ -45,7 +42,6 @@ export default function Sidebar() {
     []
   );
 
-  // Escape cierra el menú y se bloquea el scroll del fondo mientras está abierto.
   useEffect(() => {
     if (!abierto) return undefined;
     const onKey = (event: KeyboardEvent) => {
@@ -77,7 +73,6 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* Barra superior: solo en celular y tablet */}
       <header className="topbar">
         <button
           type="button"
@@ -132,7 +127,6 @@ export default function Sidebar() {
         </button>
       </aside>
 
-      {/* Aviso flotante de mantenimiento urgente en cualquier pantalla */}
       {urgentCount > 0 && location.pathname !== "/mantenimiento" && (
         <button type="button" className="aviso-urgente" onClick={() => navigate("/mantenimiento?filtro=urgente")}>
           ⚠️ {urgentCount} {urgentCount === 1 ? "equipo" : "equipos"} con mantenimiento <b>URGENTE</b>

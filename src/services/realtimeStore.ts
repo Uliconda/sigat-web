@@ -1,14 +1,3 @@
-// Suscripción compartida a una tabla con actualizaciones incrementales.
-//
-// - Varias pantallas (p. ej. el menú lateral y el Inventario) comparten UNA sola
-//   conexión y UNA sola descarga inicial de la misma tabla.
-// - Cada cambio en tiempo real modifica solo la fila afectada, en lugar de volver
-//   a descargar la tabla completa.
-// - Si la conexión se cae y se recupera, se recarga todo una vez para no perder
-//   cambios ocurridos mientras tanto.
-// - La descarga inicial no espera al tiempo real: sin WebSocket igual hay datos.
-
-/** Cambio en el formato de postgres_changes de Supabase. */
 export interface CambioTiempoReal<Fila> {
   eventType: "INSERT" | "UPDATE" | "DELETE";
   new: Fila | Record<string, never> | null;
@@ -18,16 +7,12 @@ export interface CambioTiempoReal<Fila> {
 export type EstadoCanal = "SUBSCRIBED" | "CHANNEL_ERROR" | "TIMED_OUT" | "CLOSED";
 
 export interface OpcionesSuscripcion<Fila, Salida> {
-  /** Descarga completa (al conectar y tras una reconexión). */
   cargar: () => Promise<Fila[]>;
-  /** Abre el canal en tiempo real y devuelve cómo cerrarlo. */
   conectar: (
     onCambio: (cambio: CambioTiempoReal<Fila>) => void,
     onEstado: (status: EstadoCanal | string, error?: Error) => void
   ) => () => void;
-  /** Filtro opcional (p. ej. historial reciente). */
   incluir?: (fila: Fila) => boolean;
-  /** Cómo entregar cada fila a las pantallas. */
   mapear?: (fila: Fila) => Salida;
   idDe?: (fila: Partial<Fila>) => unknown;
 }
@@ -46,12 +31,12 @@ export function crearSuscripcionCompartida<Fila extends object, Salida = Fila>({
   idDe = idPorDefecto,
 }: OpcionesSuscripcion<Fila, Salida>): Suscribir<Salida> {
   const oyentes = new Set<{ onData: OnData<Salida>; onError?: OnError }>();
-  let filas: Map<unknown, Fila> | null = null; // null mientras no hay datos
+  let filas: Map<unknown, Fila> | null = null;
   let cerrar: (() => void) | null = null;
   let cargando: Promise<void> | null = null;
   let necesitaRecarga = false;
   let ultimaLista: Salida[] | null = null;
-  let pendientes: CambioTiempoReal<Fila>[] = []; // cambios que llegan durante una descarga completa
+  let pendientes: CambioTiempoReal<Fila>[] = [];
 
   const emitir = () => {
     if (!filas) return;
@@ -64,7 +49,6 @@ export function crearSuscripcionCompartida<Fila extends object, Salida = Fila>({
     for (const { onError } of oyentes) onError?.(error);
   };
 
-  // Aplica un cambio al mapa; devuelve true si algo cambió.
   const aplicarEnMapa = (mapa: Map<unknown, Fila>, { eventType, new: nueva, old: anterior }: CambioTiempoReal<Fila>) => {
     if (eventType === "DELETE") return mapa.delete(idDe(anterior ?? {}));
     if (!nueva || Object.keys(nueva).length === 0) return false;
@@ -73,16 +57,15 @@ export function crearSuscripcionCompartida<Fila extends object, Salida = Fila>({
       mapa.set(idDe(fila), fila);
       return true;
     }
-    return mapa.delete(idDe(fila)); // dejó de cumplir el filtro
+    return mapa.delete(idDe(fila));
   };
 
   const recargar = (): Promise<void> => {
     if (cargando) return cargando;
     cargando = cargar()
       .then((datos) => {
-        if (!cerrar) return; // nadie escucha ya
+        if (!cerrar) return;
         const mapa = new Map(datos.filter(incluir).map((fila) => [idDe(fila), fila] as const));
-        // Cambios llegados mientras se descargaba: se reaplican (son idempotentes).
         const atrasados = pendientes;
         pendientes = [];
         for (const cambio of atrasados) aplicarEnMapa(mapa, cambio);
@@ -106,7 +89,6 @@ export function crearSuscripcionCompartida<Fila extends object, Salida = Fila>({
 
   const alCambiarEstado = (status: string, error?: Error) => {
     if (status === "SUBSCRIBED") {
-      // Reconexión tras un corte: se sincroniza el estado completo una vez.
       if (necesitaRecarga) {
         necesitaRecarga = false;
         void recargar();
@@ -123,11 +105,8 @@ export function crearSuscripcionCompartida<Fila extends object, Salida = Fila>({
 
     if (!cerrar) {
       cerrar = conectar(aplicarCambio, alCambiarEstado);
-      // Los datos se descargan de inmediato: si el tiempo real no logra conectar
-      // (p. ej. una red que bloquea WebSockets) la pantalla igual muestra datos.
       void recargar();
     } else if (ultimaLista) {
-      // Ya hay datos de otra pantalla: se entregan de inmediato.
       onData(ultimaLista);
     }
 

@@ -16,7 +16,6 @@
   vertical-align: middle;
 }
 
-/* Etiqueta del rol */
 .usuarios-rol {
   display: inline-block;
   padding: 4px 10px;
@@ -68,7 +67,6 @@
   color: #fff;
 }
 
-/* Formulario de registro */
 .usuarios-formulario-tarjeta {
   padding: 25px;
   color: var(--text-color);
@@ -125,7 +123,6 @@
   cursor: wait;
 }
 
-/* Lista y formulario lado a lado; se apilan en pantallas medianas. */
 .usuarios-main {
   display: flex;
   gap: 30px;

@@ -1,5 +1,3 @@
-/* src/pages/Reportes.css */
-
 .reportes-conteos {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -75,4 +73,10 @@
   border-radius: var(--radius-sm);
   background: var(--input-bg);
   color: var(--text-color);
+}
+
+.reportes-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

@@ -1,7 +1,6 @@
-// Reporte PDF del inventario: un apartado por categoría y dentro cada
-// subcategoría con sus equipos (ordenados por sección e ID).
 import { ESTADOS, esEstado } from "../constants/estados";
 import type { Equipo } from "../types";
+import { fechaIngresoDe, formatearFechaCorta } from "./fechaIngreso";
 import { areasInventario, describirSeleccion, equiposParaReporte, seccionDe } from "./areasInventario";
 import { cargarPdf, encabezado, fechaArchivo, MARGEN, NARANJA, numerarPaginas, paraArchivo, tituloApartado } from "./pdf";
 
@@ -18,7 +17,6 @@ const nombreArchivo = (claves: string[]) => {
   return `Inventario_${parte}_${fechaArchivo()}.pdf`;
 };
 
-/** Genera y descarga el PDF. Devuelve cuántos equipos incluyó (0 = no se generó). */
 export async function descargarReporteInventario(equipos: Equipo[], claves: string[]): Promise<number> {
   const grupos = equiposParaReporte(equipos, claves);
   const total = grupos.reduce((suma, g) => suma + g.subcategorias.reduce((n, s) => n + s.equipos.length, 0), 0);
@@ -41,13 +39,14 @@ export async function descargarReporteInventario(equipos: Equipo[], claves: stri
       y = tituloApartado(doc, `${categoria} > ${nombre} (${lista.length})`, y, { tamano: 10, gris: true });
       autoTable(doc, {
         startY: y + 3,
-        head: [["ID", "Nombre / Modelo", "No. Serie", "Sección", "Estado", "Condición", "Último usuario", "Poseedor"]],
+        head: [["ID", "Nombre / Modelo", "No. Serie", "Sección", "Ingreso", "Estado", "Condición", "Último usuario", "Poseedor"]],
         body: lista.map((e) =>
           [
             e.id,
             e.nombre || "Sin nombre",
             e.no_serie || "---",
             seccionDe(e) || "---",
+            formatearFechaCorta(fechaIngresoDe(e)) || "---",
             e.estado || "---",
             e.condicion_fisica || "---",
             e.usuarioActual || "---",
@@ -57,7 +56,7 @@ export async function descargarReporteInventario(equipos: Equipo[], claves: stri
         theme: "grid",
         headStyles: { fillColor: NARANJA, textColor: "#fff" },
         styles: { fontSize: 7.5, overflow: "linebreak" },
-        columnStyles: { 0: { cellWidth: 22 }, 7: { cellWidth: 50 } },
+        columnStyles: { 0: { cellWidth: 22 }, 4: { cellWidth: 20 }, 8: { cellWidth: 45 } },
         margin: { left: MARGEN, right: MARGEN },
       });
       y = finDeTabla() + 8;

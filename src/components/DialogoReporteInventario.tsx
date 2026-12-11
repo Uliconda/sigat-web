@@ -1,4 +1,3 @@
-// Elegir qué categorías/subcategorías entran en el PDF del inventario.
 import { useMemo, useState } from "react";
 import Swal from "sweetalert2";
 import type { Equipo } from "../types";
@@ -12,7 +11,6 @@ export function DialogoReporteInventario({
   onCerrar,
 }: {
   equipos: Equipo[];
-  /** Búsqueda activa en el inventario (el reporte solo incluye lo que coincide). */
   busqueda: string;
   onCerrar: () => void;
 }) {
@@ -88,7 +86,6 @@ export function DialogoReporteInventario({
         {areas.map(({ categoria, cantidad, subcategorias }) => {
           const claves = subcategorias.map((s) => s.clave);
           const marcadas = claves.filter((c) => elegidas.has(c)).length;
-          // Con una sola subcategoría no hace falta desplegar.
           const desplegable = subcategorias.length > 1;
           const abierta = abiertas.has(categoria);
           return (

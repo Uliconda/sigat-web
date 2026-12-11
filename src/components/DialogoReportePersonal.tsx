@@ -1,5 +1,3 @@
-// Elegir departamentos y opciones del reporte PDF de personal administrativo.
-// Se abre desde Personal y desde Reportes.
 import { useState } from "react";
 import Swal from "sweetalert2";
 import type { Asignacion, Equipo, Personal as PersonaAdministrativa } from "../types";
@@ -23,7 +21,6 @@ export function DialogoReportePersonal({
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [generando, setGenerando] = useState(false);
 
-  // Las áreas listadas dependen de si se incluye al personal que ya no labora.
   const visibles = incluirBajas ? personal : personal.filter((p) => estaActivo(p));
   const areas = departamentosDe(visibles);
   const cuantos = (area: string) => visibles.filter((p) => departamentoDe(p) === area).length;

@@ -85,7 +85,6 @@
   color: var(--text-muted);
 }
 
-/* La tarjeta del QR se queda blanca: es lo que se imprime y escanea. */
 .qr-tarjeta {
   display: flex;
   flex-direction: column;
@@ -117,7 +116,6 @@
   font-size: 40px;
 }
 
-/* En celular la vista previa queda debajo: la línea divisoria pasa arriba. */
 @media (max-width: 700px) {
   .qr-vista {
     padding-left: 0;

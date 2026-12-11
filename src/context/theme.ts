@@ -7,6 +7,4 @@ export interface ThemeContextValue {
   toggleTheme: () => void;
 }
 
-// Contexto del tema claro/oscuro. Vive en su propio archivo para que
-// ThemeProvider.tsx solo exporte componentes (requisito de Fast Refresh).
 export const ThemeContext = createContext<ThemeContextValue>({ theme: "light", toggleTheme: () => {} });

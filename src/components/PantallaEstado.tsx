@@ -11,7 +11,6 @@ interface PantallaEstadoProps {
 
 const ICONOS = { cargando: null, error: "⚠️", denegado: "🔒" } as const;
 
-// Pantalla centrada para carga, errores y accesos denegados.
 export function PantallaEstado({
   tipo = "cargando",
   titulo,
@@ -19,7 +18,6 @@ export function PantallaEstado({
   onReintentar,
   mostrarCerrarSesion = false,
 }: PantallaEstadoProps) {
-
   return (
     <div className="pantalla-estado" role={tipo === "cargando" ? "status" : "alert"} aria-live="polite">
       <div className="pantalla-estado__tarjeta">

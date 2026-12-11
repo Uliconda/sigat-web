@@ -1,19 +1,3 @@
--- ==========================================================================
--- Ubicación de los equipos: Edificio › Espacio.
---
--- edificios / espacios: catálogo que administran los admins (desde la web o
---   la app). Evita variantes como "Edif. A" y "EDIFICIO A".
--- Cada equipo guarda los NOMBRES en equipos.data (`edificio`, `espacio`), igual
---   que las carpetas, para que la app los lea sin conexión y los reportes no
---   necesiten joins. Sin edificio = null (el equipo aparece en "Sin edificio").
---
--- Reglas que aplica el servidor (y que la app replica en utils/ubicacion.ts):
---   · Nombres en mayúsculas, sin espacios sobrantes; vacío = null.
---   · Un espacio sin edificio no tiene sentido: se borra.
---   · Si un equipo usa un edificio/espacio que no está en el catálogo (p. ej.
---     se creó sin conexión), se agrega solo, como pasa con las carpetas.
--- ==========================================================================
-
 create table if not exists public.edificios (
   id uuid primary key default gen_random_uuid(),
   nombre text not null,
@@ -33,7 +17,6 @@ create table if not exists public.espacios (
 
 create index if not exists espacios_edificio_idx on public.espacios (edificio_id);
 
--- Mayúsculas, espacios internos colapsados y null si queda vacío.
 create or replace function public.normalizar_ubicacion(p_nombre text)
 returns text
 language sql
@@ -43,7 +26,6 @@ as $$
   select nullif(upper(btrim(regexp_replace(coalesce(p_nombre, ''), '\s+', ' ', 'g'))), '');
 $$;
 
--- Crea (si no existen) el edificio y el espacio. Devuelve el id del edificio.
 create or replace function public.asegurar_ubicacion(p_edificio text, p_espacio text)
 returns uuid
 language plpgsql
@@ -71,9 +53,6 @@ begin
 end;
 $$;
 
--- BEFORE: normaliza edificio/espacio del equipo y completa el catálogo.
--- Solo actúa cuando el equipo trae esos campos o cuando cambian, así no toca
--- los equipos antiguos que nunca tuvieron ubicación.
 create or replace function public.preparar_ubicacion_equipo()
 returns trigger
 language plpgsql
@@ -115,8 +94,6 @@ create trigger equipos_c_preparar_ubicacion
   before insert or update on public.equipos
   for each row execute function public.preparar_ubicacion_equipo();
 
--- Registra en el historial un cambio del catálogo o una asignación masiva.
--- Usa tipo "edificio" para que los reportes lo separen de los movimientos.
 create or replace function public.registrar_cambio_ubicacion(
   p_accion text,
   p_ubicacion text,
@@ -155,8 +132,6 @@ begin
   end if;
 end;
 $$;
-
--- --- Edificios ---
 
 create or replace function public.crear_edificio(p_nombre text)
 returns uuid
@@ -212,7 +187,6 @@ begin
     raise exception 'Ya existe el edificio "%".', v_nombre using errcode = '23505';
   end if;
 
-  -- Primero el catálogo, así el trigger de equipos encuentra el nombre nuevo.
   update public.edificios set nombre = v_nombre where id = p_id;
   update public.equipos
   set data = data || jsonb_build_object('edificio', v_nombre)
@@ -229,7 +203,6 @@ begin
 end;
 $$;
 
--- Elimina el edificio y sus espacios; sus equipos quedan "Sin edificio".
 create or replace function public.eliminar_edificio(p_id uuid)
 returns integer
 language plpgsql
@@ -262,8 +235,6 @@ begin
   return v_equipos;
 end;
 $$;
-
--- --- Espacios ---
 
 create or replace function public.crear_espacio(p_edificio_id uuid, p_nombre text)
 returns uuid
@@ -342,7 +313,6 @@ begin
 end;
 $$;
 
--- Elimina el espacio; sus equipos se quedan en el edificio, sin espacio.
 create or replace function public.eliminar_espacio(p_id uuid)
 returns integer
 language plpgsql
@@ -378,10 +348,6 @@ begin
 end;
 $$;
 
--- --- Asignación masiva (web) ---
-
--- Pone el mismo edificio/espacio a varios equipos en una sola transacción.
--- p_edificio null o vacío = quitarles la ubicación. Devuelve cuántos cambiaron.
 create or replace function public.asignar_ubicacion(p_ids text[], p_edificio text, p_espacio text)
 returns integer
 language plpgsql
@@ -417,8 +383,6 @@ begin
 end;
 $$;
 
--- --- Permisos ---
-
 alter table public.edificios enable row level security;
 alter table public.espacios enable row level security;
 
@@ -432,7 +396,6 @@ create policy "SIGAT accounts can read rooms"
   on public.espacios for select to authenticated
   using ((select public.has_sigat_access()));
 
--- Solo lectura directa; los cambios pasan por las funciones.
 revoke all on public.edificios from anon, authenticated;
 revoke all on public.espacios from anon, authenticated;
 grant select on public.edificios to authenticated;

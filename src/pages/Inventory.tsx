@@ -1,5 +1,3 @@
-// src/pages/Inventory.tsx — Inventario con tres vistas: Todos, Por edificio y
-// Por categoría. Los reportes están en /reportes.
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import QRCode from "qrcode";
@@ -18,6 +16,8 @@ import {
   updateEquipo,
 } from "../services/supabaseData";
 import type { Area, Edificio, Equipo, Espacio } from "../types";
+import { fechaIngresoDe, formatearFechaCorta, hoyISO } from "../utils/fechaIngreso";
+import { agruparPorNombre, limpiarNombre, type GrupoNombre } from "../utils/agruparNombres";
 import { areasInventario, categoriaDe, subcategoriaDe } from "../utils/areasInventario";
 import { mensajeDeError } from "../utils/errores";
 import { escapeHtml } from "../utils/html";
@@ -50,12 +50,11 @@ export default function Inventory() {
   const [subcategoria, setSubcategoria] = useState<string | null>(null);
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [asignando, setAsignando] = useState(false);
+  const [agrupar, setAgrupar] = useState(true);
+  const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
 
   const { userData } = useAuth();
 
-  // ==========================================
-  // 1. Equipos y catálogo de edificios en tiempo real
-  // ==========================================
   useEffect(() => {
     const alFallar = (origen: string) => (error: unknown) => console.error(`Error al cargar ${origen} desde Supabase:`, error);
     const cerrar = [
@@ -80,8 +79,6 @@ export default function Inventory() {
   const areas = useMemo(() => areasInventario(reales), [reales]);
   const subcategorias = areas.find((a) => a.categoria === categoria)?.subcategorias ?? [];
 
-  // FILTRADO Y ORDEN ASCENDENTE POR ID (001, 002, ... 010, 100). "numeric"
-  // compara los números por su valor, así "010" va después de "009".
   const busqueda = normalizar(searchTerm.trim());
   const filteredEquipos = reales
     .filter((item) => {
@@ -95,7 +92,101 @@ export default function Inventory() {
     })
     .sort((a, b) => (a.id || "").localeCompare(b.id || "", "es", { numeric: true, sensitivity: "base" }));
 
-  // Selección para asignar ubicación a varios equipos.
+  const grupos = useMemo(() => agruparPorNombre(filteredEquipos), [filteredEquipos]);
+  const alternarGrupo = (clave: string) =>
+    setAbiertos((prev) => {
+      const siguiente = new Set(prev);
+      if (siguiente.has(clave)) siguiente.delete(clave);
+      else siguiente.add(clave);
+      return siguiente;
+    });
+  const marcarGrupo = (grupo: GrupoNombre<Equipo>, marcar: boolean) =>
+    setSeleccion((prev) => {
+      const siguiente = new Set(prev);
+      grupo.equipos.forEach((e) => (marcar ? siguiente.add(e.id) : siguiente.delete(e.id)));
+      return siguiente;
+    });
+
+  const renombrar = async (lista: Equipo[], sugerido: string, variantes: string[] = []) => {
+    const { value, isConfirmed } = await Swal.fire({
+      title: lista.length === 1 ? "Cambiar nombre" : "Unificar nombre",
+      html:
+        lista.length === 1
+          ? `Equipo <b>${escapeHtml(lista[0].id)}</b>`
+          : `Se aplicará a <b>${lista.length}</b> equipos.` +
+            (variantes.length > 1
+              ? `<br/><small>Nombres actuales: ${variantes.map((v) => `"${escapeHtml(v)}"`).join(", ")}</small>`
+              : ""),
+      input: "text",
+      inputValue: sugerido,
+      showCancelButton: true,
+      confirmButtonColor: "#FF6F00",
+      confirmButtonText: "Guardar",
+      cancelButtonText: "Cancelar",
+      inputValidator: (v) => (!limpiarNombre(v) ? "Escribe un nombre." : undefined),
+    });
+    if (!isConfirmed) return;
+    const nuevo = limpiarNombre(value);
+    const cambiar = lista.filter((e) => e.nombre !== nuevo);
+    if (cambiar.length === 0) return;
+
+    Swal.fire({ title: "Guardando...", allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    let fallidos = 0;
+    for (const equipo of cambiar) {
+      try {
+        await updateEquipo(equipo.id, { nombre: nuevo });
+        await addHistorial({
+          idEquipo: equipo.id,
+          nombreEquipo: nuevo,
+          accion: "CAMBIO DE NOMBRE",
+          fecha: new Date(),
+          admin: userData?.nombre || "Usuario Web",
+          observaciones: `De "${equipo.nombre ?? ""}" a "${nuevo}"`,
+        });
+      } catch (error) {
+        fallidos++;
+        console.error(`Error al renombrar ${equipo.id}:`, error);
+      }
+    }
+    if (fallidos === 0) {
+      Swal.fire({ title: "Nombre actualizado", icon: "success", timer: 1800, showConfirmButton: false });
+    } else {
+      Swal.fire("Cambio incompleto", `No se pudo renombrar ${fallidos} de ${cambiar.length} equipos.`, "error");
+    }
+  };
+
+  const cambiarFechaIngreso = async (equipo: Equipo) => {
+    const actual = fechaIngresoDe(equipo);
+    const { value, isConfirmed } = await Swal.fire({
+      title: "Fecha de ingreso",
+      html: `<b>${escapeHtml(equipo.nombre ?? "")}</b><br/><small>ID: ${escapeHtml(equipo.id)}</small>`,
+      input: "date",
+      inputValue: actual ?? "",
+      inputAttributes: { max: hoyISO() },
+      showCancelButton: true,
+      confirmButtonColor: "#FF6F00",
+      confirmButtonText: "Guardar",
+      cancelButtonText: "Cancelar",
+      inputValidator: (v) => (!v ? "Elige una fecha." : v > hoyISO() ? "La fecha no puede ser posterior a hoy." : undefined),
+    });
+    if (!isConfirmed || !value || value === equipo.fecha_ingreso) return;
+    try {
+      await updateEquipo(equipo.id, { fecha_ingreso: value });
+      await addHistorial({
+        idEquipo: equipo.id,
+        nombreEquipo: equipo.nombre,
+        accion: "CAMBIO DE FECHA DE INGRESO",
+        fecha: new Date(),
+        admin: userData?.nombre || "Usuario Web",
+        observaciones: `De ${formatearFechaCorta(actual) || "sin fecha"} a ${formatearFechaCorta(value)}`,
+      });
+      Swal.fire({ title: "Fecha actualizada", icon: "success", timer: 1600, showConfirmButton: false });
+    } catch (error) {
+      console.error("Error al cambiar la fecha de ingreso:", error);
+      Swal.fire("No se guardó la fecha", mensajeDeError(error), "error");
+    }
+  };
+
   const todosMarcados = filteredEquipos.length > 0 && filteredEquipos.every((e) => seleccion.has(e.id));
   const alternarTodos = () =>
     setSeleccion((prev) => {
@@ -111,9 +202,6 @@ export default function Inventory() {
       return siguiente;
     });
 
-  // ==========================================
-  // 2. FUNCIÓN PARA CAMBIAR ESTADO NORMAL
-  // ==========================================
   const handleToggleStatus = async (equipo: Equipo) => {
     const esDisponible = esEstado(equipo.estado, ESTADOS.DISPONIBLE);
     const nuevoEstado = esDisponible ? ESTADOS.PRESTADO : ESTADOS.DISPONIBLE;
@@ -153,9 +241,6 @@ export default function Inventory() {
     }
   };
 
-  // ==========================================
-  // 3. FUNCIÓN PARA DAR DE BAJA (Fuera de Servicio)
-  // ==========================================
   const handleDiscardEquipment = async (equipo: Equipo) => {
     const { value: motivo, isConfirmed } = await Swal.fire({
       title: 'Dar de Baja Equipo',
@@ -197,9 +282,6 @@ export default function Inventory() {
     }
   };
 
-  // ==========================================
-  // 4. FUNCIÓN PARA REACTIVAR EQUIPO (Reparado)
-  // ==========================================
   const handleRestoreEquipment = async (equipo: Equipo) => {
     const { value: motivo, isConfirmed } = await Swal.fire({
       title: 'Reactivar Equipo',
@@ -241,11 +323,7 @@ export default function Inventory() {
     }
   };
 
-  // ==========================================
-  // 5. FUNCIÓN PARA GENERAR QR, DESCARGAR E IMPRIMIR
-  // ==========================================
   const handleGenerateQR = async (equipo: Equipo) => {
-    // El QR se genera en el navegador: no depende de servicios externos.
     let qrUrl;
     try {
       qrUrl = await QRCode.toDataURL(String(equipo.id), { width: 500, margin: 2 });
@@ -307,7 +385,6 @@ export default function Inventory() {
         </html>
       `);
       printWindow.document.close();
-      // Se imprime desde aquí: la ventana no ejecuta scripts propios.
       const imprimir = () => {
         printWindow.focus();
         printWindow.print();
@@ -317,6 +394,106 @@ export default function Inventory() {
       if (img?.complete) imprimir();
       else img?.addEventListener("load", imprimir, { once: true });
     }
+  };
+
+  const filaEquipo = (item: Equipo, rama?: "medio" | "ultimo") => (
+    <tr key={item.id} className={rama ? "inventario-hijo" : undefined}>
+      <td className="centrado">
+        <input type="checkbox" checked={seleccion.has(item.id)} onChange={() => alternar(item.id)} aria-label={`Seleccionar ${item.id}`} />
+      </td>
+      <td className="negrita">
+        {rama && <span className="inventario-rama" aria-hidden="true">{rama === "ultimo" ? "└" : "├"}</span>}
+        {item.id}
+      </td>
+      <td>
+      <span className="inventario-nombre">
+        {item.nombre}
+        <button type="button" className="inventario-renombrar" onClick={() => renombrar([item], limpiarNombre(item.nombre))} title="Cambiar nombre" aria-label={`Cambiar nombre de ${item.id}`}>✏️</button>
+      </span>
+    </td>
+      <td>{describirUbicacion(item) || <span className="reporte-tenue">Sin edificio</span>}</td>
+      <td>
+        <button type="button" className="inventario-fecha" onClick={() => cambiarFechaIngreso(item)} title="Cambiar fecha de ingreso">
+          {formatearFechaCorta(fechaIngresoDe(item)) || <span className="reporte-tenue">Sin registrar</span>}
+        </button>
+      </td>
+      <td>
+        <span className={`etiqueta inventario-estado--${claseEstado(item.estado)}`}>
+          {item.estado}
+        </span>
+      </td>
+      <td>{item.usuarioActual || "---"}</td>
+
+      <td className="centrado">
+        <button type="button" onClick={() => handleGenerateQR(item)} className="inventario-qr" title="Ver Código QR del equipo">🔳 QR</button>
+      </td>
+
+      <td className="centrado">
+        <div className="inventario-fila-acciones">
+          {!esEstado(item.estado, ESTADOS.FUERA_DE_SERVICIO) ? (
+            <>
+              <button type="button" onClick={() => handleToggleStatus(item)} className="inventario-accion" title="Cambiar estado (Prestar/Devolver)">🔄 Estado</button>
+              <button type="button" onClick={() => handleDiscardEquipment(item)} className="inventario-accion inventario-accion--baja" title="Marcar como descompuesto o fuera de servicio">🚫 Baja</button>
+            </>
+          ) : (
+            <button type="button" onClick={() => handleRestoreEquipment(item)} className="inventario-accion inventario-accion--reactivar" title="Volver a activar este equipo">✅ Reactivar</button>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
+
+  const filaGrupo = (grupo: GrupoNombre<Equipo>) => {
+    const abierto = abiertos.has(grupo.clave) || Boolean(busqueda);
+    const marcados = grupo.equipos.filter((e) => seleccion.has(e.id)).length;
+    const resumen = new Map<string, number>();
+    grupo.equipos.forEach((e) => resumen.set(e.estado || "SIN ESTADO", (resumen.get(e.estado || "SIN ESTADO") ?? 0) + 1));
+    return (
+      <tr className="inventario-grupo">
+        <td className="centrado">
+          <input
+            type="checkbox"
+            checked={marcados === grupo.equipos.length}
+            ref={(el) => {
+              if (el) el.indeterminate = marcados > 0 && marcados < grupo.equipos.length;
+            }}
+            onChange={(e) => marcarGrupo(grupo, e.target.checked)}
+            aria-label={`Seleccionar los ${grupo.equipos.length} equipos ${grupo.nombre}`}
+          />
+        </td>
+        <td colSpan={2}>
+          <button type="button" className="inventario-grupo__boton" onClick={() => alternarGrupo(grupo.clave)} aria-expanded={abierto}>
+            <span className={`inventario-grupo__flecha${abierto ? " inventario-grupo__flecha--abierta" : ""}`} aria-hidden="true">▶</span>
+            <b>{grupo.nombre}</b>
+            <span className="inventario-grupo__cantidad">{grupo.equipos.length} equipos</span>
+          </button>
+          {grupo.variantes.length > 1 && (
+            <span className="inventario-grupo__aviso" title={grupo.variantes.join(" · ")}>
+              ⚠️ {grupo.variantes.length} formas de escribir el nombre
+            </span>
+          )}
+        </td>
+        <td colSpan={4}>
+          <div className="inventario-grupo__estados">
+            {[...resumen.entries()].map(([estado, cantidad]) => (
+              <span key={estado} className={`etiqueta inventario-estado--${claseEstado(estado)}`}>
+                {cantidad} {estado}
+              </span>
+            ))}
+          </div>
+        </td>
+        <td colSpan={2} className="centrado">
+          <button
+            type="button"
+            className="inventario-accion"
+            onClick={() => renombrar(grupo.equipos, grupo.nombre, grupo.variantes)}
+            title="Poner el mismo nombre a todos los equipos del grupo"
+          >
+            ✏️ {grupo.variantes.length > 1 ? "Unificar nombre" : "Renombrar"}
+          </button>
+        </td>
+      </tr>
+    );
   };
 
   return (
@@ -417,6 +594,11 @@ export default function Inventory() {
           />
         </div>
 
+        <label className="inventario-agrupar">
+          <input type="checkbox" checked={agrupar} onChange={(e) => setAgrupar(e.target.checked)} />
+          Agrupar equipos con el mismo nombre
+        </label>
+
         {seleccion.size > 0 && (
           <div className="inventario-seleccion" role="status">
             <span><b>{seleccion.size}</b> equipo{seleccion.size === 1 ? "" : "s"} seleccionado{seleccion.size === 1 ? "" : "s"}</span>
@@ -435,47 +617,45 @@ export default function Inventory() {
                 <th>ID EQUIPO</th>
                 <th>NOMBRE / MODELO</th>
                 <th>UBICACIÓN</th>
+                <th>INGRESO</th>
                 <th>ESTADO</th>
                 <th>ÚLTIMO USUARIO</th>
                 <th className="centrado">QR</th>
                 <th className="centrado">ACCIONES</th>
               </tr>
             </thead>
-            <tbody>
-              {filteredEquipos.map((item) => (
-                <tr key={item.id}>
-                  <td className="centrado">
-                    <input type="checkbox" checked={seleccion.has(item.id)} onChange={() => alternar(item.id)} aria-label={`Seleccionar ${item.id}`} />
-                  </td>
-                  <td className="negrita">{item.id}</td>
-                  <td>{item.nombre}</td>
-                  <td>{describirUbicacion(item) || <span className="reporte-tenue">Sin edificio</span>}</td>
-                  <td>
-                    <span className={`etiqueta inventario-estado--${claseEstado(item.estado)}`}>
-                      {item.estado}
-                    </span>
-                  </td>
-                  <td>{item.usuarioActual || "---"}</td>
-
-                  <td className="centrado">
-                    <button type="button" onClick={() => handleGenerateQR(item)} className="inventario-qr" title="Ver Código QR del equipo">🔳 QR</button>
-                  </td>
-
-                  <td className="centrado">
-                    <div className="inventario-fila-acciones">
-                      {!esEstado(item.estado, ESTADOS.FUERA_DE_SERVICIO) ? (
-                        <>
-                          <button type="button" onClick={() => handleToggleStatus(item)} className="inventario-accion" title="Cambiar estado (Prestar/Devolver)">🔄 Estado</button>
-                          <button type="button" onClick={() => handleDiscardEquipment(item)} className="inventario-accion inventario-accion--baja" title="Marcar como descompuesto o fuera de servicio">🚫 Baja</button>
-                        </>
-                      ) : (
-                        <button type="button" onClick={() => handleRestoreEquipment(item)} className="inventario-accion inventario-accion--reactivar" title="Volver a activar este equipo">✅ Reactivar</button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            {agrupar ? (
+              grupos.map((grupo) => {
+                if (grupo.equipos.length === 1) return <tbody key={grupo.clave}>{filaEquipo(grupo.equipos[0])}</tbody>;
+                const abierto = abiertos.has(grupo.clave) || Boolean(busqueda);
+                return (
+                  <tbody key={grupo.clave} className={`inventario-bloque${abierto ? " inventario-bloque--abierto" : ""}`}>
+                    {abierto && <tr className="inventario-espacio" aria-hidden="true"><td colSpan={9} /></tr>}
+                    {filaGrupo(grupo)}
+                    {abierto && (
+                      <>
+                        {grupo.equipos.map((item, i) => filaEquipo(item, i === grupo.equipos.length - 1 ? "ultimo" : "medio"))}
+                        <tr className="inventario-grupo-fin">
+                          <td colSpan={9}>
+                            <span>
+                              Fin del grupo <b>{grupo.nombre}</b> · {grupo.equipos.length} equipos
+                            </span>
+                            {!busqueda && (
+                              <button type="button" className="inventario-grupo-fin__boton" onClick={() => alternarGrupo(grupo.clave)}>
+                                ▲ Contraer
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                        <tr className="inventario-espacio" aria-hidden="true"><td colSpan={9} /></tr>
+                      </>
+                    )}
+                  </tbody>
+                );
+              })
+            ) : (
+              <tbody>{filteredEquipos.map((item) => filaEquipo(item))}</tbody>
+            )}
           </table>
 
           {filteredEquipos.length === 0 && (
@@ -501,7 +681,6 @@ export default function Inventory() {
   );
 }
 
-// Clase CSS según el estado del equipo (los colores están en Inventory.css).
 function claseEstado(estado?: string): string {
   if (esEstado(estado, ESTADOS.DISPONIBLE)) return "disponible";
   if (esEstado(estado, ESTADOS.PRESTADO, ESTADOS.SIN_ENTREGAR)) return "prestado";

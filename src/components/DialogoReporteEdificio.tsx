@@ -1,4 +1,3 @@
-// Elegir qué edificios entran en el reporte PDF por edificio.
 import { useMemo, useState } from "react";
 import Swal from "sweetalert2";
 import type { Edificio, Equipo } from "../types";

@@ -1,18 +1,3 @@
--- ==========================================================================
--- Tercer nivel de ubicación: Edificio › Espacio › Departamento / área.
---
--- areas: catálogo dentro de cada espacio (p. ej. EDIFICIO A › PLANTA BAJA ›
---   CONTABILIDAD). Igual que edificios y espacios, cada equipo guarda el NOMBRE
---   en equipos.data (`area`) para que la app lo lea sin conexión.
---
--- Reglas (la app las replica en utils/ubicacion.ts):
---   · Mismo formato de nombre: mayúsculas, sin espacios sobrantes; vacío = null.
---   · Sin espacio no hay área: se borra.
---   · Si un equipo usa un área que no está en el catálogo, se agrega sola.
---   · La clave `area` solo se escribe si el equipo ya la trae, para no cambiar
---     los datos de equipos guardados por versiones anteriores de la app.
--- ==========================================================================
-
 create table if not exists public.areas (
   id uuid primary key default gen_random_uuid(),
   espacio_id uuid not null references public.espacios (id) on delete cascade,
@@ -24,7 +9,6 @@ create table if not exists public.areas (
 
 create index if not exists areas_espacio_idx on public.areas (espacio_id);
 
--- Crea (si no existen) el edificio, el espacio y el área. Devuelve el id del edificio.
 create or replace function public.asegurar_ubicacion(p_edificio text, p_espacio text, p_area text)
 returns uuid
 language plpgsql
@@ -60,7 +44,6 @@ begin
 end;
 $$;
 
--- BEFORE: normaliza edificio/espacio/área del equipo y completa el catálogo.
 create or replace function public.preparar_ubicacion_equipo()
 returns trigger
 language plpgsql
@@ -104,8 +87,6 @@ end;
 $$;
 
 drop function if exists public.asegurar_ubicacion(text, text);
-
--- --- Eliminar edificio / espacio: también se quita el área ---
 
 create or replace function public.eliminar_edificio(p_id uuid)
 returns integer
@@ -176,8 +157,6 @@ begin
   return v_equipos;
 end;
 $$;
-
--- --- Áreas ---
 
 create or replace function public.crear_area(p_espacio_id uuid, p_nombre text)
 returns uuid
@@ -261,7 +240,6 @@ begin
 end;
 $$;
 
--- Elimina el área; sus equipos se quedan en el mismo espacio, sin área.
 create or replace function public.eliminar_area(p_id uuid)
 returns integer
 language plpgsql
@@ -300,8 +278,6 @@ begin
 end;
 $$;
 
--- --- Asignación masiva con área ---
-
 drop function if exists public.asignar_ubicacion(text[], text, text);
 
 create or replace function public.asignar_ubicacion(p_ids text[], p_edificio text, p_espacio text, p_area text default null)
@@ -324,7 +300,6 @@ begin
   update public.equipos
   set data = data || jsonb_build_object('edificio', v_edificio, 'espacio', v_espacio, 'area', v_area)
   where id = any(p_ids)
-    -- Clave ausente y null de JSON cuentan igual (sin ubicación).
     and (coalesce(data -> 'edificio', 'null') is distinct from coalesce(to_jsonb(v_edificio), 'null')
       or coalesce(data -> 'espacio', 'null') is distinct from coalesce(to_jsonb(v_espacio), 'null')
       or coalesce(data -> 'area', 'null') is distinct from coalesce(to_jsonb(v_area), 'null'));
@@ -341,8 +316,6 @@ begin
   return v_equipos;
 end;
 $$;
-
--- --- Permisos ---
 
 alter table public.areas enable row level security;
 

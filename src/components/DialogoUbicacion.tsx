@@ -1,4 +1,3 @@
-// Asignar edificio, espacio y departamento / área a varios equipos a la vez (asignar_ubicacion).
 import { useState } from "react";
 import Swal from "sweetalert2";
 import { asignarUbicacion } from "../services/supabaseData";

@@ -1,4 +1,3 @@
-// src/main.tsx
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -12,7 +11,6 @@ if (!raiz) throw new Error('Falta el elemento <div id="root"> en index.html.');
 
 createRoot(raiz).render(
   <StrictMode>
-    {/* El tema envuelve todo; la sesión, a las pantallas. */}
     <ThemeProvider>
       <AuthProvider>
         <App />

@@ -1,6 +1,3 @@
-// src/pages/Reportes.tsx — todos los reportes en un solo lugar: bitácora en
-// Excel, inventario por categoría y por edificio (PDF), personal (PDF) y la
-// base para etiquetas P-Touch. Arriba, los conteos por edificio sin descargar nada.
 import { useEffect, useMemo, useState } from "react";
 import Swal from "sweetalert2";
 import { DialogoReporteEdificio } from "../components/DialogoReporteEdificio";
@@ -18,6 +15,8 @@ import type { Asignacion, Edificio, Equipo, Personal } from "../types";
 import { mensajeDeError } from "../utils/errores";
 import { descargarExcel } from "../utils/excel";
 import { describirUbicacion, resumenPorEdificio } from "../utils/ubicacion";
+import { hoyISO } from "../utils/fechaIngreso";
+import { descargarIngresosExcel, descargarIngresosPdf } from "../utils/reporteIngresos";
 import "./Reportes.css";
 
 type Dialogo = "inventario" | "edificio" | "personal" | null;
@@ -33,6 +32,8 @@ export default function Reportes() {
   const [periodo, setPeriodo] = useState<"all" | "rango">("all");
   const [inicio, setInicio] = useState("");
   const [fin, setFin] = useState("");
+  const [ingresoDesde, setIngresoDesde] = useState(() => `${hoyISO().slice(0, 8)}01`);
+  const [ingresoHasta, setIngresoHasta] = useState(() => hoyISO());
 
   useEffect(() => {
     const alFallar = (origen: string) => (e: unknown) => console.error(`Error al cargar ${origen}:`, e);
@@ -58,9 +59,27 @@ export default function Reportes() {
     { total: 0, disponibles: 0, prestados: 0, vencidos: 0, fuera: 0 }
   );
 
-  // ==========================================
-  // BITÁCORA DE MOVIMIENTOS (EXCEL) CON EL ESTADO DE CADA MOMENTO
-  // ==========================================
+  const descargarIngresos = async (formato: "pdf" | "excel") => {
+    if (ingresoDesde && ingresoHasta && ingresoDesde > ingresoHasta) {
+      void Swal.fire("Fechas inválidas", "La fecha inicial no puede ser posterior a la final.", "warning");
+      return;
+    }
+    try {
+      const descargar = formato === "pdf" ? descargarIngresosPdf : descargarIngresosExcel;
+      const { total, sinFecha } = await descargar(reales, ingresoDesde, ingresoHasta);
+      if (total === 0) {
+        void Swal.fire(
+          "Sin equipos",
+          `No hay equipos ingresados en ese periodo.${sinFecha ? ` ${sinFecha} equipos no tienen fecha de ingreso.` : ""}`,
+          "info"
+        );
+      }
+    } catch (error) {
+      console.error("Error al generar el reporte de ingresos:", error);
+      void Swal.fire("No se pudo generar el reporte", mensajeDeError(error), "error");
+    }
+  };
+
   const descargarBitacora = async () => {
     try {
       let nombreArchivo = `Reporte_SIGAT_Completo_${new Date().toLocaleDateString("es-MX").replace(/\//g, "-")}.xlsx`;
@@ -90,7 +109,6 @@ export default function Reportes() {
         return;
       }
 
-      // Los cambios de carpetas y de edificios (crear, renombrar, eliminar, asignar) van en su propia hoja.
       const esCambioDeOrganizacion = (tipo: unknown) => tipo === "carpeta" || tipo === "edificio";
       const movimientos = historial.filter((d) => !esCambioDeOrganizacion(d.tipo));
       const cambios = historial.filter((d) => esCambioDeOrganizacion(d.tipo));
@@ -101,7 +119,6 @@ export default function Reportes() {
         const accion = data.accion ? data.accion.toUpperCase() : "";
         const obs = data.observaciones ? data.observaciones.toUpperCase() : "";
 
-        // Estado y condición que tenía el equipo en ESE movimiento.
         let estado = "DISPONIBLE";
         let condicion = "Buen estado";
         if (accion === "PRÉSTAMO") {
@@ -113,7 +130,6 @@ export default function Reportes() {
         } else if (accion === "REACTIVACIÓN") {
           condicion = "Buen estado (Reparado)";
         } else if (accion === "DEVOLUCIÓN") {
-          // La app móvil guarda la condición física en las observaciones.
           if (obs.includes("ACEPTABLE")) condicion = "Aceptable";
           else if (obs.includes("REEMPLAZAR")) condicion = "Reemplazar";
         }
@@ -155,9 +171,6 @@ export default function Reportes() {
     }
   };
 
-  // ==========================================
-  // BASE PARA ETIQUETAS P-TOUCH (CSV)
-  // ==========================================
   const descargarPTouch = () => {
     const limpiar = (valor: unknown) => String(valor || "---").replace(/,/g, "");
     const filas = [...reales]
@@ -266,6 +279,24 @@ export default function Reportes() {
             <button type="button" className="btn btn--primario reportes-excel" onClick={descargarBitacora}>
               {periodo === "all" ? "Descargar todo" : "Descargar rango"}
             </button>
+          </article>
+
+          <article className="tarjeta reportes-item">
+            <h2>📦 Equipos ingresados</h2>
+            <p className="reporte-tenue">Equipos que llegaron en un periodo, agrupados por mes (PDF o Excel).</p>
+            <div className="reportes-fechas">
+              <input type="date" value={ingresoDesde} max={hoyISO()} onChange={(e) => setIngresoDesde(e.target.value)} aria-label="Ingresados desde" />
+              <span>a</span>
+              <input type="date" value={ingresoHasta} max={hoyISO()} onChange={(e) => setIngresoHasta(e.target.value)} aria-label="Ingresados hasta" />
+            </div>
+            <div className="reportes-botones">
+              <button type="button" className="boton-pdf" onClick={() => descargarIngresos("pdf")} disabled={reales.length === 0}>
+                Generar PDF
+              </button>
+              <button type="button" className="btn btn--primario reportes-excel" onClick={() => descargarIngresos("excel")} disabled={reales.length === 0}>
+                Descargar Excel
+              </button>
+            </div>
           </article>
 
           <article className="tarjeta reportes-item">

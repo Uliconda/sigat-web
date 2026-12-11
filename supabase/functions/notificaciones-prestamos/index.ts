@@ -1,14 +1,3 @@
-// Notificaciones de préstamos de SIGAT. Envía los correos con EmailJS desde el
-// servidor, así las claves nunca llegan al navegador.
-//
-// Acciones (POST JSON):
-//   { action: "revisar-vencidos" }            → cron (x-cron-secret) o un admin
-//   { action: "marcar-falta", equipoId }      → admin: marca "No responde" y avisa
-//   { action: "reenviar-correo", equipoId }   → admin: vuelve a enviar el aviso
-//
-// Secretos: APP_ORIGIN, CRON_SECRET, EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID,
-// EMAILJS_PUBLIC_KEY, EMAILJS_PRIVATE_KEY. Opcionales: ALUMNOS_EMAIL_DOMAIN
-// (cesba-queretaro.edu.mx), HORAS_LIMITE_PRESTAMO (48).
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { allowedOrigins, getCorsHeaders, isOriginAllowed, jsonResponse } from "../_shared/cors.ts";
 import { enviarConEmailjs, faltanSecretosEmailjs } from "../_shared/emailjs.ts";
@@ -27,7 +16,6 @@ type Equipo = {
 
 const env = (name: string) => Deno.env.get(name) ?? "";
 
-// Compara secretos sin revelar por el tiempo de respuesta cuántos caracteres coinciden.
 function secretosIguales(a: string, b: string) {
   const ea = new TextEncoder().encode(a);
   const eb = new TextEncoder().encode(b);
@@ -37,7 +25,6 @@ function secretosIguales(a: string, b: string) {
   return diff === 0;
 }
 
-// Única regla para obtener el correo del alumno a partir del equipo.
 export function correoDelAlumno(equipo: Equipo, dominio: string) {
   const matricula = String(
     equipo.matricula || equipo.alumno_matricula || (equipo.poseedor_actual ?? "").match(/\d+/)?.[0] || ""
@@ -70,7 +57,6 @@ async function registrarHistorial(
   if (error) console.error(`No se pudo registrar "${accion}" de ${equipo.id}:`, error);
 }
 
-// Revisión automática: reclama los préstamos vencidos y envía un correo por cada uno.
 async function revisarVencidos(admin: SupabaseClient, dominio: string) {
   const horas = Number(env("HORAS_LIMITE_PRESTAMO")) || 48;
   const { data, error } = await admin.rpc("reclamar_prestamos_vencidos", { p_horas: horas });
@@ -82,7 +68,6 @@ async function revisarVencidos(admin: SupabaseClient, dominio: string) {
     const correo = correoDelAlumno(equipo, dominio);
 
     if (!correo) {
-      // Queda marcado como falta, pero sin correo: lo revisa un administrador.
       resultado.sinCorreo++;
       await registrarHistorial(admin, equipo, `FALTA AUTOMÁTICA (${horas} Hrs)`, "Sistema Automático",
         "No se envió correo: el préstamo no tiene matrícula registrada.");
@@ -95,7 +80,6 @@ async function revisarVencidos(admin: SupabaseClient, dominio: string) {
       await registrarHistorial(admin, equipo, `FALTA AUTOMÁTICA (${horas} Hrs)`, "Sistema Automático",
         `Correo enviado a: ${correo}`);
     } catch (sendError) {
-      // Se libera para reintentarlo en la siguiente ejecución.
       resultado.fallidos++;
       console.error(`No se pudo avisar del equipo ${equipo.id}:`, sendError);
       const { error: liberarError } = await admin.rpc("liberar_alerta_prestamo", { p_id: equipo.id });
@@ -141,7 +125,6 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: "El cuerpo de la solicitud no es JSON válido." }, 400, origin);
   }
 
-  // --- Ejecución programada (pg_cron) ---
   const cronSecret = env("CRON_SECRET");
   const cronHeader = request.headers.get("x-cron-secret");
   if (cronHeader !== null) {
@@ -159,7 +142,6 @@ Deno.serve(async (request) => {
     }
   }
 
-  // --- Acciones de un administrador con sesión ---
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) {
     return jsonResponse({ error: "Se requiere una sesión autenticada." }, 401, origin);
@@ -203,7 +185,6 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: "Falta el equipo." }, 400, origin);
   }
 
-  // Lectura con la sesión del administrador: respeta sus permisos (RLS).
   const { data: fila, error: equipoError } = await callerClient
     .from("equipos")
     .select("id, data")
@@ -238,7 +219,6 @@ Deno.serve(async (request) => {
       await enviarCorreo(equipo, correo);
     } catch (sendError) {
       console.error("No se pudo enviar el aviso:", sendError);
-      // Se revierte para que el administrador pueda intentarlo de nuevo.
       await callerClient.rpc("update_equipo", {
         p_id: equipo.id,
         p_changes: { estado: "Prestado", alerta_enviada: false },
@@ -249,7 +229,6 @@ Deno.serve(async (request) => {
     return jsonResponse({ correo }, 200, origin);
   }
 
-  // reenviar-correo
   if (estado !== "prestado" && estado !== "no responde") {
     return jsonResponse({ error: "El equipo no está prestado." }, 409, origin);
   }

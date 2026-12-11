@@ -1,12 +1,8 @@
-// Prueba el esquema de SIGAT en PostgreSQL 16 real (PGlite, sin instalar nada).
-// Simula las piezas propias de Supabase: auth.uid(), roles y la publicación de Realtime.
-// Uso: npm run test:db
 import { PGlite } from "@electric-sql/pglite";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Todas las migraciones, en orden, como las aplicaría Supabase.
 const migrationsDir = fileURLToPath(new URL("../migrations/", import.meta.url));
 const schema = readdirSync(migrationsDir)
   .filter((file) => file.endsWith(".sql"))
@@ -55,7 +51,6 @@ async function carpetaId(...ruta) {
   return id;
 }
 
-// --- Piezas de Supabase que el esquema necesita ---
 await db.exec(`
   create schema auth;
   create table auth.users (id uuid primary key);
@@ -71,12 +66,10 @@ console.log("1. Esquema sobre una base vacía");
 await db.exec(schema);
 check("se aplica sin errores", true);
 
-// Datos como los de una instalación anterior: estados en mayúsculas y una plantilla.
 for (const [rol, id] of Object.entries(ids)) {
   await db.query(`insert into auth.users values ($1)`, [id]);
   await db.query(`insert into public.profiles (id, nombre, email, rol) values ($1, $2, $3, $4)`, [id, `Cuenta ${rol}`, `${rol}@sigat.mx`, rol]);
 }
-// Simula una instalación anterior: sin carpetas automáticas ni estados fijos.
 await db.exec(`
   alter table public.equipos disable trigger equipos_sync_carpetas;
   alter table public.equipos disable trigger equipos_a_preparar_estado;
@@ -298,7 +291,6 @@ await db.exec(`reset role`);
 
 console.log("17. Edificios y espacios");
 const ubicacion = async (id) => {
-  // ::text distingue la clave ausente (null de SQL) del null de JSON ("null").
   const [row] = await rows(`select (data->'edificio')::text as e, (data->'espacio')::text as s from public.equipos where id = $1`, [id]);
   return [row?.e, row?.s].map((v) => (v == null ? "(sin clave)" : JSON.parse(v)));
 };

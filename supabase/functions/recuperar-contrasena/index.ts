@@ -1,19 +1,3 @@
-// Restablecimiento de contraseñas de SIGAT.
-//
-// Genera el enlace oficial de recuperación de Supabase Auth y lo envía con
-// EmailJS (los correos de Supabase saldrían del modo de prueba de Resend, que
-// solo entrega al dueño de la cuenta).
-//
-// POST { email, redirectTo? }
-//   · Pública: la usa quien olvidó su contraseña desde el inicio de sesión.
-//   · Responde siempre lo mismo exista o no la cuenta, para no revelar qué
-//     correos están registrados. Solo un administrador con sesión ve el error
-//     real (lo usa la pantalla Usuarios).
-//   · Límites por correo e IP en la tabla solicitudes_recuperacion.
-//
-// Secretos: APP_ORIGIN, EMAILJS_SERVICE_ID, EMAILJS_PUBLIC_KEY,
-// EMAILJS_PRIVATE_KEY, EMAILJS_TEMPLATE_RECUPERACION.
-// Opcional: VIGENCIA_ENLACE (texto para el correo, por defecto "1 hora").
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { allowedOrigins, getCorsHeaders, isOriginAllowed, jsonResponse } from "../_shared/cors.ts";
 import { enviarConEmailjs, faltanSecretosEmailjs } from "../_shared/emailjs.ts";
@@ -63,11 +47,9 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: "Escribe un correo electrónico válido." }, 400, origin);
   }
 
-  // El enlace solo puede regresar a un origen permitido de la app.
   const pedido = typeof body.redirectTo === "string" ? body.redirectTo.replace(/\/+$/, "") : "";
   const redirectTo = allowedOrigins().includes(pedido) ? pedido : allowedOrigins()[0];
 
-  // ¿Lo pide un administrador con sesión? Entonces puede ver el error real.
   let esAdmin = false;
   const authorization = request.headers.get("Authorization");
   if (authorization?.startsWith("Bearer ")) {
@@ -109,7 +91,6 @@ Deno.serve(async (request) => {
     options: { redirectTo },
   });
   if (enlaceError || !enlace?.properties?.action_link) {
-    // Lo normal aquí es que el correo no tenga cuenta: se responde igual que si existiera.
     console.warn("No se generó enlace de recuperación:", enlaceError?.message);
     return esAdmin
       ? jsonResponse({ error: "Ese correo no tiene una cuenta en SIGAT." }, 404, origin)

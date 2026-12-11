@@ -35,9 +35,6 @@ interface OpcionesTabla<Fila, Salida> extends Omit<OpcionesSuscripcion<Fila, Sal
   filtrar?: (consulta: ConsultaTabla) => ConsultaTabla;
 }
 
-// Nombre único para cada canal de tiempo real. crypto.randomUUID solo existe en
-// contextos seguros (HTTPS o localhost): al abrir la web por la IP de la red
-// (http://192.168.x.x) no está disponible y el Dashboard quedaba en blanco.
 let canalesCreados = 0;
 function idCanal(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -45,7 +42,6 @@ function idCanal(): string {
   return `${Date.now().toString(36)}-${canalesCreados}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-// Una suscripción compartida por tabla: una sola conexión y cambios incrementales.
 function tablaEnTiempoReal<Fila extends object, Salida>(
   table: string,
   { columnas = "*", filtrar = (consulta) => consulta, ...opciones }: OpcionesTabla<Fila, Salida>
@@ -83,7 +79,6 @@ function mapProfile(profile: PerfilRow): Perfil {
 
 const COLUMNAS_PERFIL = "id, firebase_uid, nombre, email, rol, must_change_password, created_at";
 
-// El Dashboard solo grafica la actividad reciente; así no descarga todo el historial.
 export const DIAS_HISTORIAL_DASHBOARD = 90;
 const inicioHistorial = () => new Date(Date.now() - DIAS_HISTORIAL_DASHBOARD * 24 * 60 * 60 * 1000);
 
@@ -101,8 +96,6 @@ export const subscribeToProfiles = tablaEnTiempoReal<PerfilRow, Perfil>("profile
   mapear: mapProfile,
 });
 
-// Personal administrativo y su historial de equipos (lo escriben la app móvil y
-// los triggers de equipos; la web solo los consulta).
 export const subscribeToPersonal = tablaEnTiempoReal<Personal, Personal>("personal_administrativo", {
   columnas: "id, nombre, departamento, fecha_ingreso, fecha_termino, conducta, conducta_notas",
 });
@@ -112,9 +105,6 @@ export const subscribeToAsignaciones = tablaEnTiempoReal<Asignacion, Asignacion>
     "id, personal_id, equipo_id, equipo_nombre, fecha_inicio, fecha_fin, asignado_por, recibido_por, condicion_devolucion, observaciones, origen",
 });
 
-// Catálogo de ubicaciones. Se modifica solo con las funciones de abajo, que
-// actualizan los equipos en la misma transacción (ver 20261119000000_edificios.sql
-// y 20261119120000_areas.sql).
 export const subscribeToEdificios = tablaEnTiempoReal<Edificio, Edificio>("edificios", { columnas: "id, nombre" });
 export const subscribeToEspacios = tablaEnTiempoReal<Espacio, Espacio>("espacios", { columnas: "id, edificio_id, nombre" });
 export const subscribeToAreas = tablaEnTiempoReal<Area, Area>("areas", { columnas: "id, espacio_id, nombre" });
@@ -139,7 +129,6 @@ export const crearArea = (espacioId: string, nombre: string) =>
 export const renombrarArea = (id: string, nombre: string) => rpcUbicacion<number>("renombrar_area", { p_id: id, p_nombre: nombre });
 export const eliminarArea = (id: string) => rpcUbicacion<number>("eliminar_area", { p_id: id });
 
-/** Pone el mismo edificio/espacio/área a varios equipos (edificio null = quitarles la ubicación). */
 export const asignarUbicacion = (ids: string[], edificio: string | null, espacio: string | null, area: string | null) =>
   rpcUbicacion<number>("asignar_ubicacion", { p_ids: ids, p_edificio: edificio, p_espacio: espacio, p_area: area });
 
@@ -160,7 +149,6 @@ export async function getHistorial({ start, end }: { start?: Date; end?: Date } 
   return ((data ?? []) as HistorialRow[]).map(mapRecord);
 }
 
-// Movimientos de un solo equipo (más reciente primero), p. ej. su historial de mantenimiento.
 export async function getHistorialEquipo(idEquipo: string): Promise<Historial[]> {
   const { data, error } = await supabase
     .from("historial")
@@ -217,7 +205,6 @@ export async function updateProfile(id: string, changes: { nombre?: string; rol?
   if (!data) throw new Error("El perfil no existe o no tienes permiso para editarlo.");
 }
 
-// Llama a la Edge Function de notificaciones (los correos se envían en el servidor).
 export async function notificarPrestamo(action: AccionNotificacion, equipoId?: string): Promise<ResultadoNotificacion> {
   const { data, error } = await supabase.functions.invoke<ResultadoNotificacion>("notificaciones-prestamos", {
     body: { action, equipoId },
@@ -227,8 +214,6 @@ export async function notificarPrestamo(action: AccionNotificacion, equipoId?: s
   return data;
 }
 
-// Pide el correo de "restablecer contraseña". Lo envía la Edge Function
-// recuperar-contrasena con EmailJS; el enlace regresa a esta misma página.
 export async function solicitarRecuperacion(email: string): Promise<string> {
   const { data, error } = await supabase.functions.invoke<{ mensaje: string }>("recuperar-contrasena", {
     body: { email, redirectTo: window.location.origin },

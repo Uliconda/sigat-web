@@ -1,4 +1,3 @@
-// Ventana común de los reportes PDF (inventario y personal administrativo).
 import { useEffect, type ReactNode } from "react";
 import "./ModalReporte.css";
 
@@ -60,7 +59,6 @@ export function ModalReporte({
   );
 }
 
-/** Casilla con texto (y conteo opcional) para las opciones del reporte. */
 export function CasillaReporte({
   texto,
   cantidad,

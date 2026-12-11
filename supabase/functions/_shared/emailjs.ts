@@ -1,7 +1,3 @@
-// Envío de correos con la API REST de EmailJS desde el servidor.
-// Requiere los secretos EMAILJS_SERVICE_ID, EMAILJS_PUBLIC_KEY y EMAILJS_PRIVATE_KEY
-// (la Private Key nunca llega al navegador).
-
 export const SECRETOS_EMAILJS = ["EMAILJS_SERVICE_ID", "EMAILJS_PUBLIC_KEY", "EMAILJS_PRIVATE_KEY"] as const;
 
 export function faltanSecretosEmailjs(extra: string[] = []): string[] {

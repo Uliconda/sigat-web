@@ -1,12 +1,3 @@
--- ==========================================================================
--- Alertas de préstamos vencidos (se ejecutan en el servidor, no en el navegador).
---
--- La Edge Function "notificaciones-prestamos" llama a estas funciones con la
--- clave de servicio. Ninguna cuenta de la app puede ejecutarlas directamente.
--- ==========================================================================
-
--- Convierte fecha_prestamo (texto ISO u objeto serializado de Firestore) a
--- timestamptz. Devuelve null si el valor no es una fecha válida.
 create or replace function public.fecha_prestamo_equipo(p_data jsonb)
 returns timestamptz
 language plpgsql
@@ -32,9 +23,6 @@ exception
 end;
 $$;
 
--- Marca como "No responde" los préstamos que superan el límite de horas y los
--- devuelve para que se envíe el correo. El UPDATE ... RETURNING es atómico:
--- si dos ejecuciones coinciden, cada equipo lo reclama solo una de ellas.
 create or replace function public.reclamar_prestamos_vencidos(
   p_horas integer default 48,
   p_categorias_excluidas text[] default array['ADMINISTRATIVOS']
@@ -63,8 +51,6 @@ begin
 end;
 $$;
 
--- Deshace la marca si el correo no se pudo enviar, para reintentarlo después.
--- Solo actúa si nadie cambió el equipo mientras tanto.
 create or replace function public.liberar_alerta_prestamo(p_id text)
 returns boolean
 language plpgsql
@@ -95,8 +81,6 @@ begin
 end;
 $$;
 
--- Cada préstamo nuevo empieza sin alerta enviada. Se reinicia al devolver el
--- equipo o al prestarlo desde "Disponible", lo haga la web o la app móvil.
 create or replace function public.reiniciar_alerta_prestamo()
 returns trigger
 language plpgsql
