@@ -1,12 +1,3 @@
--- ==========================================================================
--- Eliminar personal administrativo para siempre.
--- Requiere 20261106000000_personal_administrativo.sql.
---
--- Borra a la persona junto con su historial de asignaciones. No se permite si
--- todavía tiene equipo asignado (primero hay que devolverlo). El historial
--- propio de cada equipo (tabla historial) no se toca.
--- ==========================================================================
-
 create or replace function public.eliminar_personal(p_id uuid)
 returns void
 language plpgsql

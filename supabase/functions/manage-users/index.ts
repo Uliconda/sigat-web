@@ -1,7 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { allowedOrigins, getCorsHeaders, isOriginAllowed, jsonResponse } from "../_shared/cors.ts";
 
-// Igual que la web (src/constants/contrasena.ts), la app móvil y Supabase Auth.
 const MIN_CONTRASENA = 6;
 
 Deno.serve(async (request) => {

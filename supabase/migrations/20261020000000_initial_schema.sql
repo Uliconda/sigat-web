@@ -389,8 +389,6 @@ begin
 end;
 $$;
 
--- Reserva atómica del siguiente ID "EQ-XXX" para nuevos equipos.
--- Evita que dos dispositivos generen el mismo ID al dar de alta al mismo tiempo.
 create sequence if not exists public.equipo_id_seq;
 revoke all on sequence public.equipo_id_seq from public, anon, authenticated;
 
@@ -417,7 +415,6 @@ begin
   where id ~ '^EQ-[0-9]+$';
 
   v_next := nextval('public.equipo_id_seq');
-  -- Si se registraron IDs manualmente por encima de la secuencia, la alcanza.
   if v_next <= v_max then
     v_next := v_max + 1;
     perform setval('public.equipo_id_seq', v_next, true);
@@ -430,9 +427,6 @@ $$;
 revoke all on function public.next_equipo_id() from public, anon;
 grant execute on function public.next_equipo_id() to authenticated;
 
--- Autoría verificable del historial: el servidor registra quién insertó cada
--- movimiento y reemplaza el nombre "admin" por el del perfil real, para que no
--- se pueda registrar un movimiento a nombre de otra persona.
 create or replace function public.stamp_historial_author()
 returns trigger
 language plpgsql
@@ -461,10 +455,6 @@ create trigger historial_stamp_author
   before insert on public.historial
   for each row execute function public.stamp_historial_author();
 
--- ==========================================================================
--- Estados con un solo formato (el que escriben SIGAT Web y la app móvil).
--- Convierte valores históricos como "PRESTADO" o "DISPONIBLE".
--- ==========================================================================
 update public.equipos
 set data = jsonb_set(
   data,
@@ -480,13 +470,6 @@ set data = jsonb_set(
 where upper(btrim(data ->> 'estado')) in ('DISPONIBLE', 'PRESTADO', 'SIN ENTREGAR', 'NO RESPONDE', 'FUERA DE SERVICIO')
   and data ->> 'estado' not in ('Disponible', 'Prestado', 'Sin entregar', 'No responde', 'Fuera de Servicio');
 
--- ==========================================================================
--- Carpetas del inventario: Categoría (1) > Subcategoría (2) > Sección (3).
--- Reemplazan a los equipos "Plantilla Sistema" que se usaban para que una
--- carpeta vacía existiera. Los equipos siguen guardando los nombres de su
--- carpeta en data (categoria, subcategoria, subSubcategoria) y un trigger
--- crea automáticamente las carpetas que use cualquier equipo.
--- ==========================================================================
 create table if not exists public.carpetas (
   id uuid primary key default gen_random_uuid(),
   parent_id uuid references public.carpetas (id) on delete cascade,
@@ -501,8 +484,6 @@ create table if not exists public.carpetas (
 
 create index if not exists carpetas_parent_idx on public.carpetas (parent_id);
 
--- Mismo criterio que normalizarCarpeta() en la app: mayúsculas, sin espacios
--- sobrantes y "GENERAL" si está vacío.
 create or replace function public.normalizar_carpeta(p_nombre text)
 returns text
 language sql
@@ -521,7 +502,6 @@ as $$
   select case p_nivel when 1 then 'categoria' when 2 then 'subcategoria' else 'subSubcategoria' end;
 $$;
 
--- Crea (si no existen) las tres carpetas de una ruta y devuelve la sección.
 create or replace function public.ensure_carpeta_path(p_categoria text, p_subcategoria text, p_seccion text)
 returns uuid
 language plpgsql
@@ -584,7 +564,6 @@ create trigger equipos_sync_carpetas
   after insert or update of data on public.equipos
   for each row execute function public.sync_carpetas_equipo();
 
--- Carga inicial: las carpetas que ya usan los equipos (incluidas las plantillas).
 do $$
 declare
   r record;
@@ -595,12 +574,10 @@ begin
 end;
 $$;
 
--- Las plantillas ya no son necesarias: sus carpetas quedaron en la tabla.
 delete from public.equipos
 where data ->> 'isTemplate' = 'true'
    or (data ->> 'estado' = 'SISTEMA' and lower(data ->> 'nombre') = 'plantilla sistema');
 
--- Ruta legible de una carpeta, p. ej. "CÓMPUTO › LAPTOPS › DELL".
 create or replace function public.ruta_carpeta(p_id uuid)
 returns text
 language sql
@@ -618,9 +595,6 @@ as $$
   select string_agg(nombre, ' › ' order by nivel) from ruta;
 $$;
 
--- Registra en el historial un cambio de carpetas. Se marca con tipo "carpeta"
--- para que los reportes lo separen de los movimientos de equipos; el autor lo
--- pone el trigger historial_stamp_author.
 create or replace function public.registrar_cambio_carpeta(
   p_accion text,
   p_ruta text,
@@ -646,7 +620,6 @@ as $$
   );
 $$;
 
--- Crea una carpeta vacía dentro de otra (o una categoría si p_parent_id es null).
 create or replace function public.crear_carpeta(p_parent_id uuid, p_nombre text)
 returns uuid
 language plpgsql
@@ -690,7 +663,6 @@ begin
 end;
 $$;
 
--- IDs de los equipos que están dentro de una carpeta (según su ruta completa).
 create or replace function public.equipos_en_carpeta(p_id uuid)
 returns setof text
 language plpgsql
@@ -732,7 +704,6 @@ begin
 end;
 $$;
 
--- Renombra una carpeta y actualiza todos sus equipos en una sola transacción.
 create or replace function public.renombrar_carpeta(p_id uuid, p_nombre text)
 returns void
 language plpgsql
@@ -763,7 +734,6 @@ begin
     raise exception 'Ya existe una carpeta "%" en este nivel.', v_nombre using errcode = '23505';
   end if;
 
-  -- Los equipos se buscan antes de renombrar, porque su ruta usa el nombre actual.
   select array_agg(id) into v_equipos from public.equipos_en_carpeta(p_id) as t(id);
   v_ruta_anterior := public.ruta_carpeta(p_id);
 
@@ -782,7 +752,6 @@ begin
 end;
 $$;
 
--- Elimina una carpeta (y sus subcarpetas); sus equipos pasan a "GENERAL" en ese nivel.
 create or replace function public.eliminar_carpeta(p_id uuid)
 returns void
 language plpgsql
@@ -809,7 +778,6 @@ begin
   select array_agg(id) into v_equipos from public.equipos_en_carpeta(p_id) as t(id);
   v_ruta := public.ruta_carpeta(p_id);
 
-  -- El trigger crea las rutas "GENERAL" que necesiten los equipos movidos.
   update public.equipos
   set data = jsonb_set(data, array[public.campo_carpeta(v_carpeta.nivel)], to_jsonb('GENERAL'::text))
   where id = any(coalesce(v_equipos, '{}'));
@@ -832,7 +800,6 @@ create policy "SIGAT accounts can read folders"
   on public.carpetas for select to authenticated
   using ((select public.has_sigat_access()));
 
--- Solo lectura directa; crear, renombrar y eliminar pasan por las funciones.
 revoke all on public.carpetas from anon, authenticated;
 grant select on public.carpetas to authenticated;
 

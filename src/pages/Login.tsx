@@ -1,4 +1,3 @@
-// src/pages/Login.tsx
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { enlaceRecuperacion, supabase, terminarRecuperacion } from "../config/supabase";
@@ -15,7 +14,6 @@ const [password, setPassword] = useState("");
 const [error, setError] = useState(enlaceRecuperacion.error ?? "");
 const [aviso, setAviso] = useState("");
 const [loading, setLoading] = useState(false);
-// Si se llegó desde el enlace del correo, se muestra directo el formulario de nueva contraseña.
 const [recovery, setRecovery] = useState(enlaceRecuperacion.pendiente);
 const [mustChangePassword, setMustChangePassword] = useState(false);
 const [resetMode, setResetMode] = useState(false);
@@ -23,7 +21,7 @@ const [resetSent, setResetSent] = useState(false);
 const [newPassword, setNewPassword] = useState("");
 const [confirmNewPassword, setConfirmNewPassword] = useState("");
 
-const navigate = useNavigate(); // Herramienta para cambiar de página
+const navigate = useNavigate();
 const { refreshProfile } = useAuth();
 
 useEffect(() => {
@@ -54,7 +52,7 @@ useEffect(() => {
 }, []);
 
 const handleLogin = async (e: FormEvent<HTMLFormElement>) => {
-e.preventDefault(); // Evita que la página se recargue al enviar el formulario
+e.preventDefault();
 setError("");
 setLoading(true);
 
@@ -124,7 +122,6 @@ const handleNewPassword = async (e: FormEvent<HTMLFormElement>) => {
             setRecovery(false);
             setNewPassword("");
             setConfirmNewPassword("");
-            // Las cuentas que no son de administrador usan la app móvil: no tienen acceso al panel.
             const perfil = await getProfile(actualizado.user.id);
             if (perfil?.rol !== "admin" && perfil?.rol !== "superadmin") {
                 await supabase.auth.signOut();

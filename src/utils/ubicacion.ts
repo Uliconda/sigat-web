@@ -1,13 +1,9 @@
-// Ubicación de los equipos (Edificio › Espacio › Área): conteos para el inventario y
-// el reporte por edificio. Mismas reglas que la app (SigatRN/src/utils/ubicacion.ts)
-// y que las migraciones 20261119000000_edificios.sql y 20261119120000_areas.sql.
 import { ESTADOS, esEstado, estaFuera } from "../constants/estados.ts";
 import type { Edificio, Equipo } from "../types";
 
 export const SIN_EDIFICIO = "SIN EDIFICIO";
 export const SIN_ESPACIO = "SIN ESPACIO";
 export const SIN_AREA = "SIN ÁREA";
-/** Igual que reclamar_prestamos_vencidos() en Supabase. */
 export const HORAS_VENCIMIENTO = 48;
 const CATEGORIA_SIN_VENCIMIENTO = "ADMINISTRATIVOS";
 const MS_HORA = 60 * 60 * 1000;
@@ -20,11 +16,9 @@ export function normalizarUbicacion(nombre: unknown): string | null {
 export const edificioDe = (equipo: Pick<Equipo, "edificio">): string => normalizarUbicacion(equipo.edificio) ?? SIN_EDIFICIO;
 export const espacioDe = (equipo: Pick<Equipo, "edificio" | "espacio">): string =>
   (normalizarUbicacion(equipo.edificio) && normalizarUbicacion(equipo.espacio)) || SIN_ESPACIO;
-/** Sin espacio no hay área (misma regla que el servidor). */
 export const areaDe = (equipo: Pick<Equipo, "edificio" | "espacio" | "area">): string =>
   (normalizarUbicacion(equipo.edificio) && normalizarUbicacion(equipo.espacio) && normalizarUbicacion(equipo.area)) || SIN_AREA;
 
-/** "EDIFICIO A › AULA 3 › CONTABILIDAD", "EDIFICIO A › AULA 3", "EDIFICIO A" o "" si no tiene. */
 export function describirUbicacion(equipo: Pick<Equipo, "edificio" | "espacio" | "area">): string {
   const edificio = normalizarUbicacion(equipo.edificio);
   if (!edificio) return "";
@@ -35,7 +29,6 @@ export function describirUbicacion(equipo: Pick<Equipo, "edificio" | "espacio" |
 }
 
 const comparar = (a: string, b: string) => a.localeCompare(b, "es", { numeric: true });
-/** Alfabético con "SIN EDIFICIO" / "SIN ESPACIO" / "SIN ÁREA" al final. */
 export const compararUbicaciones = (a: string, b: string) => {
   const peso = (x: string) => (x === SIN_EDIFICIO || x === SIN_ESPACIO || x === SIN_AREA ? 1 : 0);
   return peso(a) - peso(b) || comparar(a, b);
@@ -54,7 +47,6 @@ function fechaPrestamo(valor: unknown): Date | null {
   return Number.isNaN(fecha.getTime()) ? null : fecha;
 }
 
-/** Vencido = "No responde", o "Prestado" hace más de 48 h (salvo ADMINISTRATIVOS). */
 export function esPrestamoVencido(equipo: Equipo, ahora: number = Date.now()): boolean {
   if (esEstado(equipo.estado, ESTADOS.NO_RESPONDE)) return true;
   if (!esEstado(equipo.estado, ESTADOS.PRESTADO)) return false;
@@ -81,8 +73,6 @@ const resumenVacio = (edificio: string): ResumenEdificio => ({
   fueraDeServicio: 0,
 });
 
-/** Equipos por edificio y estado. Incluye los edificios vacíos del catálogo y,
- * si hay, "SIN EDIFICIO" al final. "Prestados" incluye los vencidos. */
 export function resumenPorEdificio(
   equipos: Equipo[],
   edificios: Pick<Edificio, "nombre">[] = [],
@@ -108,7 +98,6 @@ export interface GrupoEdificio {
   espacios: { espacio: string; equipos: Equipo[] }[];
 }
 
-/** Equipos de los edificios elegidos (vacío = todos) agrupados por espacio y ordenados por área e ID. */
 export function equiposPorUbicacion(equipos: Equipo[], edificios: string[] = []): GrupoEdificio[] {
   const elegidos = new Set(edificios);
   const grupos = new Map<string, Map<string, Equipo[]>>();
@@ -129,7 +118,6 @@ export function equiposPorUbicacion(equipos: Equipo[], edificios: string[] = [])
         .sort(([a], [b]) => compararUbicaciones(a, b))
         .map(([espacio, lista]) => ({
           espacio,
-          // Dentro del espacio, agrupados por área y luego por ID.
           equipos: [...lista].sort((x, y) => compararUbicaciones(areaDe(x), areaDe(y)) || comparar(x.id, y.id)),
         })),
     }));

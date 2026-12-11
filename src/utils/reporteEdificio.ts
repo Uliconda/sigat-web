@@ -1,7 +1,6 @@
-// Reporte PDF por edificio: resumen de equipos por estado y, después, cada
-// edificio con sus espacios y equipos (con su departamento o área).
 import { ESTADOS, esEstado } from "../constants/estados";
 import type { Edificio, Equipo } from "../types";
+import { fechaIngresoDe, formatearFechaCorta } from "./fechaIngreso";
 import { cargarPdf, encabezado, fechaArchivo, MARGEN, NARANJA, numerarPaginas, paraArchivo, tituloApartado } from "./pdf";
 import { areaDe, equiposPorUbicacion, esPrestamoVencido, resumenPorEdificio, SIN_AREA } from "./ubicacion";
 
@@ -13,7 +12,6 @@ const nombreArchivo = (edificios: string[]) => {
   return `Inventario_por_edificio_${parte}_${fechaArchivo()}.pdf`;
 };
 
-/** Genera y descarga el PDF. `elegidos` vacío = todos los edificios. Devuelve cuántos equipos incluyó. */
 export async function descargarReporteEdificio(equipos: Equipo[], catalogo: Edificio[], elegidos: string[]): Promise<number> {
   const grupos = equiposPorUbicacion(equipos, elegidos);
   const total = grupos.reduce((n, g) => n + g.espacios.reduce((m, s) => m + s.equipos.length, 0), 0);
@@ -49,7 +47,6 @@ export async function descargarReporteEdificio(equipos: Equipo[], catalogo: Edif
 
   for (const { edificio, espacios } of grupos) {
     const enEdificio = espacios.reduce((n, s) => n + s.equipos.length, 0);
-    // Cada edificio empieza en una hoja nueva para poder imprimirlos por separado.
     doc.addPage();
     y = tituloApartado(doc, `${edificio} (${enEdificio})`, 18, { tamano: 13 });
     y += 7;
@@ -58,7 +55,7 @@ export async function descargarReporteEdificio(equipos: Equipo[], catalogo: Edif
       y = tituloApartado(doc, `${edificio} › ${espacio} (${lista.length})`, y, { tamano: 10, gris: true });
       autoTable(doc, {
         startY: y + 3,
-        head: [["ID", "Nombre / Modelo", "Depto. / Área", "Categoría", "No. Serie", "Estado", "Condición", "Poseedor"]],
+        head: [["ID", "Nombre / Modelo", "Depto. / Área", "Categoría", "No. Serie", "Ingreso", "Estado", "Condición", "Poseedor"]],
         body: lista.map((e) =>
           [
             e.id,
@@ -66,6 +63,7 @@ export async function descargarReporteEdificio(equipos: Equipo[], catalogo: Edif
             areaDe(e) === SIN_AREA ? "---" : areaDe(e),
             [e.categoria, e.subcategoria].filter(Boolean).join(" › ") || "---",
             e.no_serie || "---",
+            formatearFechaCorta(fechaIngresoDe(e)) || "---",
             `${e.estado || "---"}${esPrestamoVencido(e, ahora) ? " (vencido)" : ""}`,
             e.condicion_fisica || "---",
             poseedorDe(e),
@@ -74,7 +72,7 @@ export async function descargarReporteEdificio(equipos: Equipo[], catalogo: Edif
         theme: "grid",
         headStyles: { fillColor: NARANJA, textColor: "#fff" },
         styles: { fontSize: 7.5, overflow: "linebreak" },
-        columnStyles: { 0: { cellWidth: 22 }, 7: { cellWidth: 45 } },
+        columnStyles: { 0: { cellWidth: 22 }, 5: { cellWidth: 20 }, 8: { cellWidth: 42 } },
         margin: { left: MARGEN, right: MARGEN },
       });
       y = finDeTabla() + 8;

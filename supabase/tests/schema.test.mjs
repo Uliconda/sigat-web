@@ -1,12 +1,8 @@
-// Prueba el esquema de SIGAT en PostgreSQL 16 real (PGlite, sin instalar nada).
-// Simula las piezas propias de Supabase: auth.uid(), roles y la publicación de Realtime.
-// Uso: npm run test:db
 import { PGlite } from "@electric-sql/pglite";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Todas las migraciones, en orden, como las aplicaría Supabase.
 const migrationsDir = fileURLToPath(new URL("../migrations/", import.meta.url));
 const schema = readdirSync(migrationsDir)
   .filter((file) => file.endsWith(".sql"))
@@ -55,7 +51,6 @@ async function carpetaId(...ruta) {
   return id;
 }
 
-// --- Piezas de Supabase que el esquema necesita ---
 await db.exec(`
   create schema auth;
   create table auth.users (id uuid primary key);
@@ -71,12 +66,10 @@ console.log("1. Esquema sobre una base vacía");
 await db.exec(schema);
 check("se aplica sin errores", true);
 
-// Datos como los de una instalación anterior: estados en mayúsculas y una plantilla.
 for (const [rol, id] of Object.entries(ids)) {
   await db.query(`insert into auth.users values ($1)`, [id]);
   await db.query(`insert into public.profiles (id, nombre, email, rol) values ($1, $2, $3, $4)`, [id, `Cuenta ${rol}`, `${rol}@sigat.mx`, rol]);
 }
-// Simula una instalación anterior: sin carpetas automáticas ni estados fijos.
 await db.exec(`
   alter table public.equipos disable trigger equipos_sync_carpetas;
   alter table public.equipos disable trigger equipos_a_preparar_estado;
@@ -298,7 +291,6 @@ await db.exec(`reset role`);
 
 console.log("17. Edificios y espacios");
 const ubicacion = async (id) => {
-  // ::text distingue la clave ausente (null de SQL) del null de JSON ("null").
   const [row] = await rows(`select (data->'edificio')::text as e, (data->'espacio')::text as s from public.equipos where id = $1`, [id]);
   return [row?.e, row?.s].map((v) => (v == null ? "(sin clave)" : JSON.parse(v)));
 };
@@ -411,6 +403,102 @@ check("registra los cambios de áreas en el historial",
 await db.exec(`set role authenticated`);
 await expectError("la app no puede escribir áreas directamente", `insert into public.areas (espacio_id, nombre) values ($1, 'X')`, [espPB], /permission denied/);
 await db.exec(`reset role`);
+await as("");
+
+console.log("Trazabilidad de equipos (movimientos_equipo)");
+const movs = async (id) => rows(
+  `select tipo, antes, despues, detalle, realizado_por_nombre, fecha_evento, origen
+   from public.movimientos_equipo where equipo_id = $1 order by fecha_registro, fecha_evento`, [id]);
+const ultimo = async (id) => (await movs(id)).at(-1);
+
+await as("admin");
+await db.query(`insert into public.equipos (id, data) values ('TR-1', '{"nombre":"Laptop Lenovo","categoria":"Cómputo","estado":"Disponible","edificio":"Rectoría","espacio":"Planta baja"}')`);
+let m = await movs("TR-1");
+check("al dar de alta con ubicación registra la ubicación inicial",
+  m.length === 1 && m[0].tipo === "ubicacion" && m[0].despues.edificio === "RECTORÍA" && m[0].detalle === "Ubicación inicial", JSON.stringify(m));
+
+await as("usuario");
+const hace2h = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
+await db.query(`select public.update_equipo('TR-1', $1)`, [{ estado: "Prestado", alumno_nombre: "Ana López", alumno_matricula: "A001", fecha_prestamo: hace2h, responsiva_aceptada_en: hace2h }]);
+let u = await ultimo("TR-1");
+check("un préstamo de un usuario normal queda registrado con quién lo tiene",
+  u.tipo === "prestamo" && u.despues.alumno_nombre === "Ana López" && u.despues.alumno_matricula === "A001"
+  && u.realizado_por_nombre === "Cuenta usuario", JSON.stringify(u));
+check("un usuario normal puede enviar la responsiva y queda en el préstamo",
+  Math.abs(new Date(u.despues.responsiva_aceptada_en).getTime() - new Date(hace2h).getTime()) < 1000, JSON.stringify(u.despues));
+check("el préstamo usa la fecha real que mandó la app (offline)",
+  Math.abs(new Date(u.fecha_evento).getTime() - new Date(hace2h).getTime()) < 1000, String(u.fecha_evento));
+
+await db.query(`select public.update_equipo('TR-1', $1)`, [{ estado: "Disponible", condicion_fisica: "Buena" }]);
+u = await ultimo("TR-1");
+check("la devolución guarda quién lo tenía y la condición física",
+  u.tipo === "devolucion" && u.antes.alumno_nombre === "Ana López" && u.despues.condicion_fisica === "Buena", JSON.stringify(u));
+
+await as("admin");
+await db.query(`select public.update_equipo('TR-1', '{"estado":"Fuera de Servicio"}')`);
+u = await ultimo("TR-1");
+check("otros cambios de estado se registran como estado",
+  u.tipo === "estado" && u.antes.estado === "Disponible" && u.despues.estado === "Fuera de Servicio", JSON.stringify(u));
+
+const revision = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+await db.query(`select public.update_equipo('TR-1', $1)`, [{ fecha_revision: revision, observacion_revision: "Cambio de disco", condicion_fisica: "Regular", tipo_mantenimiento: "Correctivo" }]);
+u = await ultimo("TR-1");
+check("el mantenimiento se registra con el trabajo realizado y su fecha",
+  u.tipo === "mantenimiento" && u.detalle === "Cambio de disco" && u.despues.condicion_fisica === "Regular" && u.despues.tipo_mantenimiento === "Correctivo"
+  && Math.abs(new Date(u.fecha_evento).getTime() - new Date(revision).getTime()) < 1000, JSON.stringify(u));
+
+const antesDeEditar = (await movs("TR-1")).length;
+await db.query(`select public.update_equipo('TR-1', '{"marca":"Lenovo"}')`);
+check("editar otros campos no genera movimientos", (await movs("TR-1")).length === antesDeEditar);
+
+await db.query(`select public.asignar_ubicacion(array['TR-1'], 'Biblioteca', 'Sala 1')`);
+u = await ultimo("TR-1");
+check("la asignación de ubicación registra origen y destino",
+  u.tipo === "ubicacion" && u.antes.edificio === "RECTORÍA" && u.despues.edificio === "BIBLIOTECA" && u.despues.espacio === "SALA 1", JSON.stringify(u));
+
+const antesDeRenombrar = (await movs("TR-1")).length;
+const [biblio] = await rows(`select id from public.edificios where nombre = 'BIBLIOTECA'`);
+await db.query(`select public.renombrar_edificio($1, 'Biblioteca central')`, [biblio.id]);
+check("renombrar el edificio en el catálogo no cuenta como movimiento", (await movs("TR-1")).length === antesDeRenombrar);
+
+const enCincoDias = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
+await db.query(`select public.update_equipo('TR-1', $1)`, [{ estado: "Prestado", poseedor_actual: "Juan", fecha_prestamo: enCincoDias }]);
+u = await ultimo("TR-1");
+check("una fecha futura enviada por la app se reemplaza por la del servidor",
+  u.tipo === "prestamo" && new Date(u.fecha_evento).getTime() <= Date.now() + 1000, String(u.fecha_evento));
+check("la responsiva de un préstamo anterior no cuenta para el siguiente", !("responsiva_aceptada_en" in u.despues), JSON.stringify(u.despues));
+await db.query(`select public.update_equipo('TR-1', '{"poseedor_actual":"Pedro"}')`);
+u = await ultimo("TR-1");
+check("cambiar quién tiene un equipo prestado queda registrado",
+  u.tipo === "prestamo" && u.antes.poseedor_actual === "Juan" && u.despues.poseedor_actual === "Pedro", JSON.stringify(u));
+
+const [persona] = await rows(`insert into public.personal_administrativo (nombre) values ('María Pérez') returning id`);
+await db.query(`select public.update_equipo('TR-1', $1)`, [{ personal_id: persona.id }]);
+u = await ultimo("TR-1");
+check("un préstamo a personal guarda también su nombre",
+  u.tipo === "prestamo" && u.despues.personal_id === persona.id && u.despues.personal_nombre === "María Pérez", JSON.stringify(u));
+
+await db.exec(`set role authenticated`);
+check("un admin puede leer los movimientos", (await rows(`select 1 from public.movimientos_equipo where equipo_id = 'TR-1'`)).length > 0);
+await expectError("ni un admin puede escribir movimientos a mano",
+  `insert into public.movimientos_equipo (equipo_id, tipo) values ('TR-1', 'estado')`, [], /permission denied/);
+await as("usuario");
+check("un usuario normal no ve los movimientos", (await rows(`select 1 from public.movimientos_equipo`)).length === 0);
+await expectError("un usuario normal no puede borrar movimientos",
+  `delete from public.movimientos_equipo`, [], /permission denied/);
+await db.exec(`reset role`);
+await as("");
+
+await db.query(`insert into public.historial (id, data, fecha) values
+  ('H-OLD-1', '{"idEquipo":"TR-OLD","nombreEquipo":"Cámara","accion":"PRÉSTAMO","admin":"Admin viejo","observaciones":"Desde la app"}', '2026-01-10T10:00:00Z'),
+  ('H-OLD-2', '{"idEquipo":"TR-OLD","accion":"CAMBIO DE NOMBRE"}', '2026-01-11T10:00:00Z'),
+  ('H-OLD-3', '{"tipo":"edificio","accion":"EDIFICIO CREADO"}', '2026-01-12T10:00:00Z')`);
+await db.exec(schema);
+await db.exec(schema);
+m = await movs("TR-OLD");
+check("copia una sola vez los préstamos del historial anterior, marcados como heredados",
+  m.length === 1 && m[0].tipo === "prestamo" && m[0].origen === "heredado" && m[0].realizado_por_nombre === "Admin viejo"
+  && new Date(m[0].fecha_evento).toISOString() === "2026-01-10T10:00:00.000Z", JSON.stringify(m));
 await as("");
 
 console.log(`\n${passed} correctas, ${failed} fallidas`);

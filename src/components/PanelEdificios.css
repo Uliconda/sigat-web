@@ -1,5 +1,3 @@
-/* src/components/PanelEdificios.css — vista "Por edificio" del inventario */
-
 .panel-edificios {
   margin-bottom: 20px;
 }
@@ -103,7 +101,6 @@
   color: var(--text-muted);
 }
 
-/* Chips de filtro (también los usa la vista "Por categoría"). */
 .chip {
   display: inline-flex;
   align-items: center;

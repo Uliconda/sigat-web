@@ -1,13 +1,3 @@
--- ==========================================================================
--- Límites para las solicitudes de "restablecer contraseña".
---
--- La Edge Function "recuperar-contrasena" es pública (la usa quien olvidó su
--- contraseña), así que registra cada intento aquí para frenar abusos:
---   · 1 solicitud por minuto y 5 por hora para un mismo correo
---   · 20 por hora desde una misma IP
--- El correo se guarda como hash: la tabla no expone direcciones.
--- ==========================================================================
-
 create table if not exists public.solicitudes_recuperacion (
   id bigint generated always as identity primary key,
   email_hash text not null,
@@ -20,12 +10,9 @@ create index if not exists solicitudes_recuperacion_email_idx
 create index if not exists solicitudes_recuperacion_ip_idx
   on public.solicitudes_recuperacion (ip, creada_en desc);
 
--- Sin políticas: ninguna cuenta de la app puede leerla ni escribirla.
 alter table public.solicitudes_recuperacion enable row level security;
 revoke all on public.solicitudes_recuperacion from anon, authenticated;
 
--- Registra un intento y dice si está permitido. Un bloqueo por correo y por
--- IP evita que se usen las funciones en paralelo para saltarse el límite.
 create or replace function public.registrar_solicitud_recuperacion(p_email text, p_ip text)
 returns boolean
 language plpgsql
@@ -38,7 +25,6 @@ declare
 begin
   perform pg_advisory_xact_lock(hashtext('recuperacion:' || v_hash));
 
-  -- Limpieza: solo interesan los intentos del último día.
   delete from public.solicitudes_recuperacion where creada_en < now() - interval '1 day';
 
   if exists (
@@ -63,7 +49,6 @@ begin
 end;
 $$;
 
--- Nombre para el saludo del correo; null si el correo no tiene cuenta SIGAT.
 create or replace function public.nombre_para_recuperacion(p_email text)
 returns text
 language sql

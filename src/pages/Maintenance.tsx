@@ -1,4 +1,3 @@
-// src/pages/Maintenance.tsx
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
@@ -28,7 +27,6 @@ interface FilaMantenimiento {
 const TIPOS_MANTENIMIENTO = ["Preventivo", "Correctivo", "Limpieza", "Actualización de software", "Otro"] as const;
 const CONDICIONES = ["Buen estado", "Aceptable", "Reemplazar"] as const;
 
-// Algunos equipos antiguos guardaban el nombre en "name".
 const nombreDe = (item: Equipo): string => String(item.nombre ?? item.name ?? "") || "Sin nombre";
 const esFiltro = (valor: string | null): valor is Filtro =>
   valor === "todos" || NIVELES.some((n) => n.nivel === valor);
@@ -78,7 +76,6 @@ const Maintenance = () => {
     setSearchParams(nuevo === "todos" ? {} : { filtro: nuevo }, { replace: true });
   };
 
-  // En tiempo real: si alguien registra un mantenimiento desde otro lugar, se ve aquí.
   useEffect(
     () =>
       subscribeToEquipos(
@@ -120,7 +117,6 @@ const Maintenance = () => {
     });
   }, [filas, filtro, busqueda]);
 
-  // Al llegar desde el aviso "N equipos con mantenimiento URGENTE" se lleva la vista al primero.
   const primeraFilaRef = useRef<HTMLTableRowElement>(null);
   const yaDesplazado = useRef(false);
   useEffect(() => {
@@ -146,7 +142,6 @@ const Maintenance = () => {
           </div>
         </header>
 
-        {/* AVISO DE URGENTES: indica exactamente qué equipos son */}
         {!cargando && urgentes.length > 0 && (
           <div className={`mant-alerta${vieneDelAviso ? " mant-alerta--destacada" : ""}`} role="alert">
             <div className="mant-alerta__texto">
@@ -170,7 +165,6 @@ const Maintenance = () => {
           </div>
         )}
 
-        {/* RESUMEN Y FILTROS */}
         <div className="mant-resumen" role="group" aria-label="Filtrar por estado de mantenimiento">
           {([{ nivel: "todos", etiqueta: "Todos" } as const, ...NIVELES]).map(({ nivel, etiqueta }) => (
             <button
@@ -292,16 +286,12 @@ const Maintenance = () => {
 
 export default Maintenance;
 
-/* ==========================================================
-   Panel lateral con todos los detalles del equipo
-   ========================================================== */
 function PanelDetalle({ fila, onCerrar, onRegistrar }: { fila: FilaMantenimiento; onCerrar: () => void; onRegistrar: () => void }) {
   const { equipo, estado } = fila;
   const [historial, setHistorial] = useState<Historial[] | null>(null);
   const [errorHistorial, setErrorHistorial] = useState<string | null>(null);
   const ultimaRevision = equipo.fecha_revision || equipo.lastCheck;
 
-  // Se recarga cuando cambia la fecha de revisión (p. ej. justo después de registrar uno).
   useEffect(() => {
     let vigente = true;
     getHistorialEquipo(equipo.id)
@@ -402,9 +392,6 @@ function PanelDetalle({ fila, onCerrar, onRegistrar }: { fila: FilaMantenimiento
   );
 }
 
-/* ==========================================================
-   Formulario para registrar un mantenimiento con detalle
-   ========================================================== */
 function FormularioMantenimiento({ equipo, responsablePorDefecto, onCerrar }: {
   equipo: Equipo;
   responsablePorDefecto: string;
@@ -440,7 +427,6 @@ function FormularioMantenimiento({ equipo, responsablePorDefecto, onCerrar }: {
         condicion_fisica: condicion,
       });
 
-      // Mismo formato del historial que usa el Inventario para que salga en el Excel.
       await addHistorial({
         idEquipo: equipo.id,
         nombreEquipo: nombreDe(equipo),

@@ -1,9 +1,7 @@
-// Pruebas de la suscripción compartida en tiempo real. Uso: npm run test:web
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { crearSuscripcionCompartida } from "./realtimeStore.ts";
 
-// Simula Supabase: una "base" en memoria y un canal que se controla a mano.
 function simulador(filasIniciales) {
   const sim = { base: [...filasIniciales], cargas: 0, conexiones: 0, cierres: 0, cambio: null, estado: null };
   let resolverCarga = null;
@@ -56,7 +54,7 @@ test("la conexión inicial no provoca una segunda descarga", async () => {
   sim.cargaManual = true;
   const suscribir = crearSuscripcionCompartida(sim);
   suscribir(() => {});
-  sim.estado("SUBSCRIBED"); // llega mientras la descarga inicial sigue en curso
+  sim.estado("SUBSCRIBED");
   sim.terminarCarga();
   await esperar();
   assert.equal(sim.cargas, 1);
@@ -99,7 +97,6 @@ test("no pierde cambios que llegan durante la descarga inicial", async () => {
   const recibidos = [];
   suscribir((lista) => recibidos.push(lista));
   sim.estado("SUBSCRIBED");
-  // La descarga ya leyó la base con A=1; mientras responde, llega un cambio.
   sim.cambio({ eventType: "UPDATE", new: { id: "A", v: 2 }, old: { id: "A" } });
   sim.terminarCarga();
   await esperar();
@@ -133,7 +130,7 @@ test("tras perder la conexión, recarga todo una vez al reconectar y avisa del e
   await esperar();
 
   sim.estado("CHANNEL_ERROR");
-  sim.base.push({ id: "B" }); // cambio ocurrido mientras no había conexión
+  sim.base.push({ id: "B" });
   sim.estado("SUBSCRIBED");
   await esperar();
 
@@ -154,7 +151,6 @@ test("cierra el canal cuando la última pantalla deja de escuchar", async () => 
   salirB();
   assert.equal(sim.cierres, 1);
 
-  // Una nueva pantalla abre una conexión nueva y descarga de nuevo.
   suscribir(() => {});
   assert.equal(sim.conexiones, 2);
 });

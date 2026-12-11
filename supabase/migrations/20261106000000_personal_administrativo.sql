@@ -1,27 +1,9 @@
--- ==========================================================================
--- Personal administrativo y asignación de equipos.
---
--- personal_administrativo: personas a las que se les asigna equipo
---   (departamento, fechas de ingreso/término y conducta en el uso del equipo).
--- asignaciones_equipo: historial de qué equipo ha tenido cada persona y cuándo.
---
--- Un equipo se asigna guardando `personal_id` en equipos.data junto con el
--- estado "Prestado". Los triggers de esta migración mantienen el historial de
--- asignaciones por sí solos, así que funciona igual desde la app móvil (también
--- sin conexión, con la cola offline), desde la web o desde el SQL Editor:
---   · personal_id nuevo           → abre una asignación
---   · personal_id cambia o se va  → cierra la asignación anterior
---   · el equipo se devuelve o se da de baja → se limpia personal_id y se cierra
---   · el equipo se elimina        → se cierra la asignación
--- ==========================================================================
-
 create table if not exists public.personal_administrativo (
   id uuid primary key default gen_random_uuid(),
   nombre text not null,
   departamento text,
   fecha_ingreso date,
   fecha_termino date,
-  -- Conducta respecto al uso del equipo.
   conducta text,
   conducta_notas text,
   created_at timestamptz not null default now(),
@@ -36,17 +18,14 @@ create index if not exists personal_administrativo_nombre_idx on public.personal
 create table if not exists public.asignaciones_equipo (
   id uuid primary key default gen_random_uuid(),
   personal_id uuid not null references public.personal_administrativo (id) on delete restrict,
-  -- Sin llave foránea: la asignación se conserva aunque el equipo se elimine.
   equipo_id text not null,
   equipo_nombre text,
   fecha_inicio timestamptz not null default now(),
   fecha_fin timestamptz,
   asignado_por text,
   recibido_por text,
-  -- Condición física con la que se devolvió el equipo.
   condicion_devolucion text,
   observaciones text,
-  -- 'sistema' (app/web) o 'migracion' (importado de los datos anteriores).
   origen text not null default 'sistema',
   created_at timestamptz not null default now(),
   constraint asignaciones_fechas_validas check (fecha_fin is null or fecha_fin >= fecha_inicio)
@@ -54,7 +33,6 @@ create table if not exists public.asignaciones_equipo (
 
 create index if not exists asignaciones_personal_idx on public.asignaciones_equipo (personal_id, fecha_inicio desc);
 create index if not exists asignaciones_equipo_idx on public.asignaciones_equipo (equipo_id, fecha_inicio desc);
--- Un equipo solo puede tener una asignación abierta a la vez.
 create unique index if not exists asignaciones_una_abierta_por_equipo
   on public.asignaciones_equipo (equipo_id) where fecha_fin is null;
 
@@ -79,7 +57,6 @@ create trigger personal_administrativo_touch
   before insert or update on public.personal_administrativo
   for each row execute function public.personal_touch_updated_at();
 
--- ¿El estado indica que alguien tiene el equipo en su poder?
 create or replace function public.estado_en_poder(p_estado text)
 returns boolean
 language sql
@@ -89,7 +66,6 @@ as $$
   select upper(btrim(coalesce(p_estado, ''))) in ('PRESTADO', 'SIN ENTREGAR', 'NO RESPONDE');
 $$;
 
--- personal_id vacío ("" o null) = sin asignar.
 create or replace function public.personal_id_equipo(p_data jsonb)
 returns uuid
 language sql
@@ -99,7 +75,6 @@ as $$
   select nullif(btrim(coalesce(p_data ->> 'personal_id', '')), '')::uuid;
 $$;
 
--- BEFORE: valida la persona y limpia personal_id si el equipo ya no está en poder de nadie.
 create or replace function public.preparar_personal_equipo()
 returns trigger
 language plpgsql
@@ -124,13 +99,11 @@ begin
     return new;
   end if;
 
-  -- Devuelto, disponible o dado de baja: ya nadie lo tiene.
   if not public.estado_en_poder(new.data ->> 'estado') then
     new.data := new.data || jsonb_build_object('personal_id', null);
     return new;
   end if;
 
-  -- Solo se valida cuando la asignación cambia (no al editar otros campos).
   if tg_op = 'UPDATE' and v_personal is not distinct from public.personal_id_equipo(old.data) then
     return new;
   end if;
@@ -146,7 +119,6 @@ begin
 end;
 $$;
 
--- AFTER: abre y cierra las asignaciones según el cambio de personal_id.
 create or replace function public.sincronizar_asignacion_equipo()
 returns trigger
 language plpgsql
@@ -173,7 +145,6 @@ begin
   v_antes := case when tg_op = 'UPDATE' then public.personal_id_equipo(old.data) end;
 
   if v_antes is not distinct from v_ahora then
-    -- Misma persona: solo se actualiza el nombre del equipo si cambió.
     if v_ahora is not null and old.data ->> 'nombre' is distinct from new.data ->> 'nombre' then
       update public.asignaciones_equipo
       set equipo_nombre = new.data ->> 'nombre'
@@ -209,7 +180,6 @@ revoke all on function public.sincronizar_asignacion_equipo() from public, anon,
 grant execute on function public.estado_en_poder(text) to authenticated;
 grant execute on function public.personal_id_equipo(jsonb) to authenticated;
 
--- "b_": se ejecuta después de equipos_a_preparar_estado (ya ve el estado normalizado).
 drop trigger if exists equipos_b_preparar_personal on public.equipos;
 create trigger equipos_b_preparar_personal
   before insert or update on public.equipos
@@ -220,7 +190,6 @@ create trigger equipos_sincronizar_asignacion
   after insert or update or delete on public.equipos
   for each row execute function public.sincronizar_asignacion_equipo();
 
--- Las cuentas "usuario" pueden prestar equipos: también pueden asignarlos a personal.
 create or replace function public.update_equipo(p_id text, p_changes jsonb)
 returns void
 language plpgsql
@@ -307,12 +276,6 @@ begin
 end;
 $$;
 
--- --------------------------------------------------------------------------
--- Permisos: cualquier cuenta SIGAT consulta (para poder asignar equipo);
--- solo administradores dan de alta o editan; solo superadministradores eliminan
--- (y solo si la persona nunca tuvo equipo, por la llave foránea).
--- El historial de asignaciones solo lo escriben los triggers.
--- --------------------------------------------------------------------------
 alter table public.personal_administrativo enable row level security;
 alter table public.asignaciones_equipo enable row level security;
 

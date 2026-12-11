@@ -1,5 +1,4 @@
-// src/pages/Dashboard.tsx
-import { useState, useEffect, useContext, type CSSProperties, type ReactNode } from "react";
+import { useState, useEffect, useContext, useMemo, type CSSProperties, type ReactNode } from "react";
 import {
   addHistorial,
   DIAS_HISTORIAL_DASHBOARD,
@@ -15,6 +14,7 @@ import Swal, { type SweetAlertOptions } from 'sweetalert2';
 import { mensajeDeError } from "../utils/errores";
 import { ESTADOS, esEstado, estaFuera } from "../constants/estados";
 import type { Equipo } from "../types";
+import { claveNombre, limpiarNombre } from "../utils/agruparNombres";
 import "./Dashboard.css";
 
 import {
@@ -30,6 +30,12 @@ interface ConteoCategoria {
 interface ConteoEquipo {
   equipo: string;
   prestamos: number;
+  unidades: number;
+}
+
+interface Prestamo {
+  idEquipo?: string;
+  nombreEquipo?: string;
 }
 
 interface ConteoHora {
@@ -39,8 +45,6 @@ interface ConteoHora {
 
 type ClaveEstado = "disponibles" | "prestados" | "faltas" | "fueraDeServicio";
 
-// Un solo lugar para el nombre, color e ícono de cada estado: así las tarjetas,
-// la dona y las etiquetas de la tabla usan siempre el mismo color.
 const ESTADOS_DASHBOARD: { clave: ClaveEstado; etiqueta: string; icono: string; color: string }[] = [
   { clave: "disponibles", etiqueta: "Disponibles", icono: "✅", color: "#2e7d32" },
   { clave: "prestados", etiqueta: "Prestados", icono: "🔄", color: "#ef6c00" },
@@ -48,7 +52,6 @@ const ESTADOS_DASHBOARD: { clave: ClaveEstado; etiqueta: string; icono: string; 
   { clave: "fueraDeServicio", etiqueta: "Fuera de servicio", icono: "🔧", color: "#757575" },
 ];
 
-// Estilos comunes para que todas las gráficas se lean igual en modo claro y oscuro.
 const EJE_TICK = { fill: "var(--text-muted)", fontSize: 12 };
 const EJE_LINEA = { stroke: "var(--border-color)" };
 const TOOLTIP_PROPS = {
@@ -74,7 +77,6 @@ export default function Dashboard() {
   const { userData } = useAuth();
   const { theme, toggleTheme } = useContext(ThemeContext);
 
-  // Estados de Métricas e Inventario
   const [metrics, setMetrics] = useState<Record<ClaveEstado | "total", number>>({
     total: 0, disponibles: 0, prestados: 0, fueraDeServicio: 0, faltas: 0
   });
@@ -82,15 +84,12 @@ export default function Dashboard() {
   const [prestadosList, setPrestadosList] = useState<Equipo[]>([]);
   const [categoryData, setCategoryData] = useState<ConteoCategoria[]>([]);
 
-  // Estados de Estadísticas (Historial)
-  const [topEquipos, setTopEquipos] = useState<ConteoEquipo[]>([]);
+  const [prestamos, setPrestamos] = useState<Prestamo[]>([]);
+  const [nombresActuales, setNombresActuales] = useState<Map<string, string>>(new Map());
   const [horariosPico, setHorariosPico] = useState<ConteoHora[]>([]);
 
-  // 1. ESCUCHA DE INVENTARIO (Equipos)
   useEffect(() => {
     const unsubscribe = subscribeToEquipos((docs) => {
-
-      // Filtramos para quedarnos ÚNICAMENTE con los equipos reales
       const equiposReales = docs.filter(item =>
         !item.isTemplate && item.nombre?.toLowerCase() !== "plantilla sistema"
       );
@@ -102,11 +101,10 @@ export default function Dashboard() {
       const fueraDeServicio = equiposReales.filter(i => esEstado(i.estado, ESTADOS.FUERA_DE_SERVICIO)).length;
       const faltas = equiposReales.filter(i => esEstado(i.estado, ESTADOS.NO_RESPONDE)).length;
 
+      setNombresActuales(new Map(docs.map((e) => [e.id, limpiarNombre(e.nombre)])));
       setMetrics({ total: equiposReales.length, disponibles, prestados, fueraDeServicio, faltas });
       setCargando(false);
 
-      // Equipos que alguien tiene, sin contar los ADMINISTRATIVOS.
-      // Las faltas van primero porque son las que requieren atención.
       const equiposFuera = equiposReales
         .filter(i => estaFuera(i.estado) && i.categoria?.toUpperCase() !== "ADMINISTRATIVOS")
         .sort((a, b) =>
@@ -132,18 +130,16 @@ export default function Dashboard() {
     return () => unsubscribe();
   }, []);
 
-  // 2. ESCUCHA DE ESTADÍSTICAS (Historial)
   useEffect(() => {
     const unsubscribe = subscribeToHistorial((historial) => {
-      const conteoEquipos: Record<string, number> = {};
+      const lista: Prestamo[] = [];
       const conteoHoras: Record<number, number> = {};
 
       historial.forEach(data => {
         const accion = data.accion?.toLowerCase() ?? "";
         if (!accion.includes("préstamo") && !accion.includes("prestamo")) return;
 
-        const nombre = data.nombreEquipo || "Desconocido";
-        conteoEquipos[nombre] = (conteoEquipos[nombre] || 0) + 1;
+        lista.push({ idEquipo: data.idEquipo, nombreEquipo: data.nombreEquipo });
 
         if (data.fecha) {
           const fecha = new Date(data.fecha);
@@ -154,14 +150,8 @@ export default function Dashboard() {
         }
       });
 
-      setTopEquipos(
-        Object.keys(conteoEquipos)
-          .map(key => ({ equipo: key, prestamos: conteoEquipos[key] }))
-          .sort((a, b) => b.prestamos - a.prestamos)
-          .slice(0, 5)
-      );
+      setPrestamos(lista);
 
-      // Se rellenan las horas sin préstamos con 0 para que la gráfica no "salte" horas.
       const horasConDatos = Object.keys(conteoHoras).map(Number);
       if (horasConDatos.length === 0) {
         setHorariosPico([]);
@@ -180,10 +170,27 @@ export default function Dashboard() {
   }, []);
 
 
-  // Los préstamos vencidos (48 h) los revisa el servidor cada hora con pg_cron:
-  // ver supabase/functions/notificaciones-prestamos y supabase/cron/alertas-prestamos.sql.
+  const topEquipos = useMemo<ConteoEquipo[]>(() => {
+    const grupos = new Map<string, { prestamos: number; ids: Set<string>; nombres: Map<string, number> }>();
+    for (const p of prestamos) {
+      const nombre = (p.idEquipo && nombresActuales.get(p.idEquipo)) || limpiarNombre(p.nombreEquipo) || "Desconocido";
+      const clave = claveNombre(nombre);
+      const grupo = grupos.get(clave) ?? { prestamos: 0, ids: new Set<string>(), nombres: new Map<string, number>() };
+      grupo.prestamos++;
+      if (p.idEquipo) grupo.ids.add(p.idEquipo);
+      grupo.nombres.set(nombre, (grupo.nombres.get(nombre) ?? 0) + 1);
+      grupos.set(clave, grupo);
+    }
+    return [...grupos.values()]
+      .map((g) => ({
+        equipo: [...g.nombres.entries()].sort((a, b) => b[1] - a[1])[0][0],
+        prestamos: g.prestamos,
+        unidades: g.ids.size,
+      }))
+      .sort((a, b) => b.prestamos - a.prestamos)
+      .slice(0, 5);
+  }, [prestamos, nombresActuales]);
 
-  // 3. FUNCIÓN MANEJO DE FALTAS MANUALES
   const handleToggleFalta = async (item: Equipo) => {
     const tieneFalta = esEstado(item.estado, ESTADOS.NO_RESPONDE);
 
@@ -199,12 +206,9 @@ export default function Dashboard() {
       Swal.fire({ title: 'Procesando...', text: 'Actualizando estado y enviando notificaciones', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
 
       if (!tieneFalta) {
-        // El servidor marca la falta, envía el correo y lo registra en el historial.
         const { correo } = await notificarPrestamo("marcar-falta", item.id);
         Swal.fire({ title: '¡Falta marcada!', text: `Correo enviado a ${correo}`, icon: 'success', timer: 3000, showConfirmButton: false });
       } else {
-        // alerta_enviada sigue en true: el aviso ya se envió y la revisión
-        // automática no debe volver a marcar este préstamo.
         await updateEquipo(item.id, { estado: ESTADOS.PRESTADO, alerta_enviada: true });
         await addHistorial({ idEquipo: item.id, nombreEquipo: item.nombre, accion: "FALTA RETIRADA", fecha: new Date(), admin: userData?.nombre || "Admin" });
         Swal.fire({ title: '¡Falta retirada!', text: 'El equipo ha vuelto a Prestado.', icon: 'success', timer: 2500, showConfirmButton: false });
@@ -215,7 +219,6 @@ export default function Dashboard() {
     }
   };
 
-  // --- FUNCIÓN SÓLO PARA REENVIAR CORREO ---
   const handleResendEmail = async (item: Equipo) => {
     const result = await Swal.fire({
       title: '¿Reenviar correo de advertencia?',
@@ -233,11 +236,9 @@ export default function Dashboard() {
     try {
       Swal.fire({ title: 'Enviando correo...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
 
-      // El servidor envía el correo y registra el reenvío en el historial.
       const { correo: correoAlumno } = await notificarPrestamo("reenviar-correo", item.id);
 
       Swal.fire({ title: '¡Correo Enviado!', text: `El recordatorio llegó a ${correoAlumno}`, icon: 'success', timer: 3000, showConfirmButton: false });
-
     } catch (error) {
       console.error("Error al reenviar el correo:", error);
       Swal.fire('No se pudo enviar el correo', mensajeDeError(error), 'error');
@@ -256,7 +257,6 @@ export default function Dashboard() {
       <Sidebar />
       <main className="app-main">
 
-        {/* HEADER */}
         <header className="pagina-encabezado dashboard-encabezado">
           <div>
             <h1 className="pagina-titulo">Panel de Control</h1>
@@ -276,7 +276,6 @@ export default function Dashboard() {
           </div>
         </header>
 
-        {/* CONTADOR DE EQUIPOS */}
         <h2 className="dashboard-seccion">Inventario</h2>
         <div className="dashboard-metricas">
           <div className="dashboard-metrica dashboard-metrica--total">
@@ -305,7 +304,6 @@ export default function Dashboard() {
           ))}
         </div>
 
-        {/* GRAFICAS DE ESTADO E INVENTARIO */}
         <div className="dashboard-graficas">
           <section className="tarjeta dashboard-grafica">
             <h3 className="dashboard-grafica__titulo">¿Cómo están los equipos?</h3>
@@ -373,12 +371,11 @@ export default function Dashboard() {
           </section>
         </div>
 
-        {/* SECCIÓN ESTADÍSTICAS */}
         <h2 className="dashboard-seccion">Uso de los equipos <small>({periodo})</small></h2>
         <div className="dashboard-graficas">
           <section className="tarjeta dashboard-grafica">
             <h3 className="dashboard-grafica__titulo">Top 5: equipos más pedidos</h3>
-            <p className="dashboard-grafica__ayuda">Número de préstamos por equipo.</p>
+            <p className="dashboard-grafica__ayuda">Préstamos por nombre de equipo, sumando todas sus unidades.</p>
             {topEquipos.length === 0 ? (
               <GraficaVacia>Todavía no hay préstamos en este periodo.</GraficaVacia>
             ) : (
@@ -387,9 +384,15 @@ export default function Dashboard() {
                   <BarChart data={topEquipos} layout="vertical" margin={{ left: 8, right: 24 }}>
                     <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--border-color)" />
                     <XAxis type="number" allowDecimals={false} tick={EJE_TICK} axisLine={EJE_LINEA} tickLine={false} />
-                    <YAxis type="category" dataKey="equipo" width={130} tick={EJE_TICK} tickFormatter={(v) => recortar(String(v))} axisLine={EJE_LINEA} tickLine={false} />
-                    <Tooltip {...TOOLTIP_PROPS} formatter={(valor) => [`${valor} préstamos`, "Total"]} />
-                    <Bar dataKey="prestamos" fill="#1976d2" radius={[0, 4, 4, 0]} maxBarSize={28} />
+                    <YAxis type="category" dataKey="equipo" width={170} tick={EJE_TICK} tickFormatter={(v) => recortar(String(v), 24)} axisLine={EJE_LINEA} tickLine={false} />
+                    <Tooltip
+                      {...TOOLTIP_PROPS}
+                      formatter={(valor, _n, item) => {
+                        const unidades = (item?.payload as ConteoEquipo | undefined)?.unidades ?? 0;
+                        return [`${valor} préstamos${unidades > 1 ? ` · ${unidades} equipos` : ""}`, "Total"];
+                      }}
+                    />
+                    <Bar dataKey="prestamos" fill="#1976d2" radius={[0, 4, 4, 0]} maxBarSize={28} label={{ position: "right", fill: "var(--text-muted)", fontSize: 12 }} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -417,7 +420,6 @@ export default function Dashboard() {
           </section>
         </div>
 
-        {/* TABLA DE PRESTADOS */}
         <section className="tarjeta">
           <h3 className="dashboard-grafica__titulo">Equipos prestados ahora ({prestadosList.length})</h3>
           <p className="dashboard-grafica__ayuda">Quién tiene cada equipo. Los que tienen falta aparecen primero.</p>
@@ -458,7 +460,6 @@ export default function Dashboard() {
                               {tieneFalta ? "Quitar falta" : "Marcar falta"}
                             </button>
 
-                            {/* Reenviar correo: solo cuando ya es falta */}
                             {tieneFalta && (
                               <button type="button" onClick={() => handleResendEmail(item)} className="dashboard-accion dashboard-accion--reenviar">
                                 ✉️ Reenviar correo

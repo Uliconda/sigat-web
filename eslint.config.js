@@ -32,7 +32,6 @@ export default defineConfig([
     },
   },
   {
-    // Pruebas y scripts que corren en Node.
     files: ['**/*.test.mjs', 'scripts/**', 'supabase/tests/**'],
     languageOptions: { globals: globals.node },
   },

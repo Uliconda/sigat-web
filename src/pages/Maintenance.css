@@ -16,7 +16,6 @@
   color: var(--text-muted);
 }
 
-/* ===== Aviso de equipos urgentes ===== */
 .mant-alerta {
   display: flex;
   flex-wrap: wrap;
@@ -82,7 +81,6 @@
   border-style: dashed;
 }
 
-/* ===== Resumen / filtros ===== */
 .mant-resumen {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
@@ -148,7 +146,6 @@
   background: var(--input-bg);
 }
 
-/* ===== Tabla ===== */
 .mant-fila--resaltada {
   background: color-mix(in srgb, var(--danger) 7%, transparent);
 }
@@ -207,7 +204,6 @@ html.dark .mant-nivel--proximo { --tono: #ffa726; }
 html.dark .mant-nivel--al-dia { --tono: #66bb6a; }
 html.dark .mant-nivel--sin-revision { --tono: #bdbdbd; }
 
-/* ===== Panel de detalles y formulario ===== */
 .mant-fondo {
   position: fixed;
   inset: 0;

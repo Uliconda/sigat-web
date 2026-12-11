@@ -1,5 +1,3 @@
-// src/pages/Personal.tsx — Personal administrativo: consulta y reporte PDF.
-// El alta, la edición y las asignaciones se hacen desde la app móvil.
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { DialogoReportePersonal } from "../components/DialogoReportePersonal";
 import Sidebar from "../components/Sidebar";
@@ -60,7 +58,6 @@ export default function Personal() {
   const totalBajas = lista.filter((p) => !estaActivo(p)).length;
   const grupos = useMemo(() => {
     const encontrados = buscarPersonal(lista, busqueda);
-    // Al buscar se incluye a quien ya no labora; sin búsqueda, según la casilla.
     return agruparPorDepartamento(busqueda.trim() || verBajas ? encontrados : encontrados.filter((p) => estaActivo(p)));
   }, [lista, busqueda, verBajas]);
 

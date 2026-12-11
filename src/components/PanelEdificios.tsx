@@ -1,7 +1,3 @@
-// Vista "Por edificio" del inventario: tarjetas de edificios con sus conteos y
-// administración del catálogo (crear, renombrar y eliminar edificios, espacios y
-// departamentos / áreas).
-// Renombrar o eliminar actualiza los equipos en el servidor en una sola transacción.
 import Swal from "sweetalert2";
 import {
   crearArea,
@@ -32,7 +28,6 @@ interface PanelEdificiosProps {
   onArea: (nombre: string | null) => void;
 }
 
-// La función o la tabla todavía no existe en Supabase.
 const FALTA_MIGRACION = /(edificio|espacio|area).*(does not exist|could not find|schema cache)|PGRST20[25]/i;
 
 async function pedirNombre(titulo: string, valor = ""): Promise<string | null> {

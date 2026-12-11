@@ -1,5 +1,3 @@
-// Mensajes de error claros para el usuario, sin pedirle que revise la consola.
-
 const SIN_CONEXION = /failed to fetch|networkerror|network request failed|load failed/i;
 
 const textoDe = (error: unknown): string => {
@@ -10,7 +8,6 @@ const textoDe = (error: unknown): string => {
   return String(error ?? "");
 };
 
-// Texto para mostrar a partir de un error de Supabase, de red o de JavaScript.
 export function mensajeDeError(error: unknown, respaldo = "Inténtalo de nuevo en unos momentos."): string {
   if (!error) return respaldo;
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -31,8 +28,6 @@ interface ErrorConContexto {
   context?: { json?: () => Promise<unknown> };
 }
 
-// Las Edge Functions responden { error: "mensaje" }; supabase-js solo expone
-// "Edge Function returned a non-2xx status code". Esto recupera el mensaje real.
 export async function errorDeFuncion(error: unknown): Promise<Error> {
   const conContexto = error as ErrorConContexto | null;
   const detalle = (await conContexto?.context?.json?.().catch(() => null)) as { error?: string } | null;

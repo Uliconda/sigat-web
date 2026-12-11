@@ -1,5 +1,3 @@
-// Reporte PDF del Personal administrativo: un apartado por departamento con su
-// personal en orden alfabético y, si se pide, el historial de equipos anteriores.
 import type { Asignacion, Equipo, Personal } from "../types";
 import { cargarPdf, encabezado, fechaArchivo, MARGEN, NARANJA, numerarPaginas, paraArchivo, tituloApartado } from "./pdf";
 import {
@@ -22,7 +20,6 @@ const nombreArchivo = (departamentos: string[]) => {
   return `Personal_Administrativo_${parte}_${fechaArchivo()}.pdf`;
 };
 
-/** Genera y descarga el PDF. Devuelve cuántas personas incluyó (0 = no se generó). */
 export async function descargarReportePersonal(
   personal: Personal[],
   equipos: Equipo[],

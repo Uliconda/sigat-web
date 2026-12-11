@@ -54,7 +54,7 @@
   border-radius: 8px;
   background: var(--input-bg);
   color: var(--text-color);
-  font-size: 16px; /* 16px evita el zoom automático de iPhone al enfocar */
+  font-size: 16px;
 }
 
 .login__input:focus {

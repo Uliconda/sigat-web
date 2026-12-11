@@ -1,11 +1,6 @@
-// Regla única de mantenimiento preventivo. La usan el aviso flotante del menú
-// (Sidebar) y la pantalla de Mantenimiento, para que el número del aviso
-// coincida siempre con los equipos marcados como "Urgente".
 import type { EquipoData } from "../types";
 
-/** Días sin revisión a partir de los cuales el mantenimiento es urgente. */
 export const DIAS_URGENTE = 90;
-/** Días a partir de los cuales conviene ir programando la revisión. */
 export const DIAS_PROXIMO = 60;
 
 const MS_DIA = 24 * 60 * 60 * 1000;
@@ -15,9 +10,7 @@ export type NivelMantenimiento = "urgente" | "proximo" | "al-dia" | "sin-revisio
 export interface EstadoMantenimiento {
   nivel: NivelMantenimiento;
   etiqueta: string;
-  /** Días desde la última revisión (null si nunca se ha revisado). */
   dias: number | null;
-  /** Fecha en que vence (o venció) la siguiente revisión. */
   proximaRevision: Date | null;
 }
 
@@ -30,7 +23,6 @@ export const NIVELES: { nivel: NivelMantenimiento; etiqueta: string }[] = [
 
 const ETIQUETAS = Object.fromEntries(NIVELES.map((n) => [n.nivel, n.etiqueta])) as Record<NivelMantenimiento, string>;
 
-/** Fecha de la última revisión (los equipos antiguos la guardaban en "lastCheck"). */
 export function fechaUltimaRevision(equipo: EquipoData): Date | null {
   const valor = equipo.fecha_revision || equipo.lastCheck;
   if (!valor) return null;
@@ -57,7 +49,6 @@ export function estadoMantenimiento(equipo: EquipoData, ahora: number = Date.now
 export const esUrgente = (equipo: EquipoData, ahora?: number): boolean =>
   estadoMantenimiento(equipo, ahora).nivel === "urgente";
 
-// Orden de la tabla: primero lo urgente y, dentro de cada grupo, lo más atrasado.
 const PRIORIDAD: Record<NivelMantenimiento, number> = { urgente: 0, "sin-revision": 1, proximo: 2, "al-dia": 3 };
 
 export function compararPorPrioridad(a: EstadoMantenimiento, b: EstadoMantenimiento): number {
