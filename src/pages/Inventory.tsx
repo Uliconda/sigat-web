@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import QRCode from "qrcode";
 import Swal from "sweetalert2";
+import { DialogoPrestamo } from "../components/DialogoPrestamo";
 import { DialogoUbicacion } from "../components/DialogoUbicacion";
+import { FichaEquipo } from "../components/FichaEquipo";
 import { HistorialEquipo } from "../components/HistorialEquipo";
 import { PanelEdificios } from "../components/PanelEdificios";
 import Sidebar from "../components/Sidebar";
@@ -21,6 +23,7 @@ import { fechaIngresoDe, formatearFechaCorta, hoyISO } from "../utils/fechaIngre
 import { agruparPorNombre, limpiarNombre, type GrupoNombre } from "../utils/agruparNombres";
 import { areasInventario, categoriaDe, subcategoriaDe } from "../utils/areasInventario";
 import { mensajeDeError } from "../utils/errores";
+import { claseEstado } from "../utils/fichaEquipo";
 import { escapeHtml } from "../utils/html";
 import { areaDe, describirUbicacion, edificioDe, espacioDe } from "../utils/ubicacion";
 import "../components/PanelEdificios.css";
@@ -32,6 +35,9 @@ const VISTAS: { clave: Vista; texto: string }[] = [
   { clave: "edificio", texto: "Por edificio" },
   { clave: "categoria", texto: "Por categoría" },
 ];
+
+// Al dejar de estar prestado, el equipo no debe conservar los datos de quien lo tenía.
+const SIN_POSEEDOR = { alumno_nombre: "", alumno_matricula: "", poseedor_actual: "", personal_id: null };
 
 const esPlantilla = (e: Equipo) => Boolean(e.isTemplate) || e.nombre === "Plantilla Sistema";
 const normalizar = (texto: unknown) => String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -52,6 +58,8 @@ export default function Inventory() {
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [asignando, setAsignando] = useState(false);
   const [historialId, setHistorialId] = useState<string | null>(null);
+  const [fichaId, setFichaId] = useState<string | null>(null);
+  const [prestandoId, setPrestandoId] = useState<string | null>(null);
   const [agrupar, setAgrupar] = useState(true);
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
 
@@ -204,18 +212,23 @@ export default function Inventory() {
       return siguiente;
     });
 
-  const handleToggleStatus = async (equipo: Equipo) => {
-    const esDisponible = esEstado(equipo.estado, ESTADOS.DISPONIBLE);
-    const nuevoEstado = esDisponible ? ESTADOS.PRESTADO : ESTADOS.DISPONIBLE;
+  const prestando = equipos.find((e) => e.id === prestandoId);
 
+  const handleToggleStatus = async (equipo: Equipo) => {
+    if (esEstado(equipo.estado, ESTADOS.DISPONIBLE)) {
+      setPrestandoId(equipo.id);
+      return;
+    }
+
+    const poseedor = equipo.poseedor_actual || equipo.alumno_nombre;
     const result = await Swal.fire({
-      title: '¿Confirmar cambio?',
-      text: `El equipo "${equipo.nombre}" pasará a estar ${nuevoEstado}.`,
+      title: '¿Registrar devolución?',
+      text: `El equipo "${equipo.nombre}" pasará a estar ${ESTADOS.DISPONIBLE}.${poseedor ? ` Lo tiene: ${poseedor}.` : ""}`,
       icon: 'warning',
       showCancelButton: true,
       confirmButtonColor: '#28a745', 
       cancelButtonColor: '#d33',     
-      confirmButtonText: 'Sí, cambiar estado',
+      confirmButtonText: 'Sí, devolver',
       cancelButtonText: 'Cancelar'
     });
 
@@ -223,20 +236,21 @@ export default function Inventory() {
 
     try {
       await updateEquipo(equipo.id, {
-        estado: nuevoEstado,
+        estado: ESTADOS.DISPONIBLE,
         usuarioActual: userData?.nombre || "Usuario Web", 
+        ...SIN_POSEEDOR,
       });
 
       await addHistorial({
         idEquipo: equipo.id,
         nombreEquipo: equipo.nombre,
-        accion: nuevoEstado === ESTADOS.PRESTADO ? "PRÉSTAMO" : "DEVOLUCIÓN",
+        accion: "DEVOLUCIÓN",
         fecha: new Date(),
         admin: userData?.nombre || "Usuario Desconocido",
-        observaciones: "Cambio de estado manual desde la Web",
+        observaciones: `${poseedor ? `Devuelto por: ${poseedor}` : "Devolución"} - Vía Web`,
       });
 
-      Swal.fire({ title: '¡Actualizado!', text: `El equipo ahora está ${nuevoEstado}.`, icon: 'success', timer: 2000, showConfirmButton: false });
+      Swal.fire({ title: '¡Actualizado!', text: `El equipo ahora está ${ESTADOS.DISPONIBLE}.`, icon: 'success', timer: 2000, showConfirmButton: false });
     } catch (error) {
       console.error("Error al actualizar:", error);
       Swal.fire('No se guardó el movimiento', mensajeDeError(error), 'error');
@@ -266,6 +280,7 @@ export default function Inventory() {
       await updateEquipo(equipo.id, {
         estado: ESTADOS.FUERA_DE_SERVICIO,
         usuarioActual: userData?.nombre || "Usuario Web", 
+        ...SIN_POSEEDOR,
       });
 
       await addHistorial({
@@ -307,6 +322,7 @@ export default function Inventory() {
       await updateEquipo(equipo.id, {
         estado: ESTADOS.DISPONIBLE,
         usuarioActual: userData?.nombre || "Usuario Web", 
+        ...SIN_POSEEDOR,
       }); 
       
       await addHistorial({
@@ -398,22 +414,31 @@ export default function Inventory() {
     }
   };
 
+  // Un clic en cualquier parte de la fila abre la ficha, salvo en sus botones y casillas.
+  const abrirFicha = (e: ReactMouseEvent, id: string) => {
+    if ((e.target as HTMLElement).closest("button, input, a, label, select, textarea")) return;
+    if (window.getSelection()?.toString()) return; // estaba seleccionando texto para copiarlo
+    setFichaId(id);
+  };
+
   const filaEquipo = (item: Equipo, rama?: "medio" | "ultimo") => (
-    <tr key={item.id} className={rama ? "inventario-hijo" : undefined}>
+    <tr key={item.id} className={`inventario-fila${rama ? " inventario-hijo" : ""}`} onClick={(e) => abrirFicha(e, item.id)}>
       <td className="centrado">
         <input type="checkbox" checked={seleccion.has(item.id)} onChange={() => alternar(item.id)} aria-label={`Seleccionar ${item.id}`} />
       </td>
-      <td className="negrita">
+      <td className="negrita inventario-id">
         {rama && <span className="inventario-rama" aria-hidden="true">{rama === "ultimo" ? "└" : "├"}</span>}
-        {item.id}
+        <button type="button" className="inventario-id__boton" onClick={() => setFichaId(item.id)} title="Ver la ficha del equipo">
+          {item.id}
+        </button>
       </td>
-      <td>
-      <span className="inventario-nombre">
-        {item.nombre}
-        <button type="button" className="inventario-renombrar" onClick={() => renombrar([item], limpiarNombre(item.nombre))} title="Cambiar nombre" aria-label={`Cambiar nombre de ${item.id}`}>✏️</button>
-      </span>
-    </td>
-      <td>{describirUbicacion(item) || <span className="reporte-tenue">Sin edificio</span>}</td>
+      <td className="inventario-col-nombre">
+        <span className="inventario-nombre">
+          {item.nombre}
+          <button type="button" className="inventario-renombrar" onClick={() => renombrar([item], limpiarNombre(item.nombre))} title="Cambiar nombre" aria-label={`Cambiar nombre de ${item.id}`}>✏️</button>
+        </span>
+      </td>
+      <td className="inventario-col-ubicacion"><Ubicacion texto={describirUbicacion(item)} /></td>
       <td>
         <button type="button" className="inventario-fecha" onClick={() => cambiarFechaIngreso(item)} title="Cambiar fecha de ingreso">
           {formatearFechaCorta(fechaIngresoDe(item)) || <span className="reporte-tenue">Sin registrar</span>}
@@ -424,14 +449,11 @@ export default function Inventory() {
           {item.estado}
         </span>
       </td>
-      <td>{item.usuarioActual || "---"}</td>
+      <td>{item.usuarioActual || <span className="reporte-tenue">—</span>}</td>
 
-      <td className="centrado">
-        <button type="button" onClick={() => handleGenerateQR(item)} className="inventario-qr" title="Ver Código QR del equipo">🔳 QR</button>
-      </td>
-
-      <td className="centrado">
+      <td className="inventario-col-acciones">
         <div className="inventario-fila-acciones">
+          <button type="button" onClick={() => handleGenerateQR(item)} className="inventario-accion inventario-accion--qr" title="Ver Código QR del equipo" aria-label={`Ver código QR de ${item.id}`}>QR</button>
           <button type="button" onClick={() => setHistorialId(item.id)} className="inventario-accion" title="Ver préstamos, cambios de estado, ubicación y mantenimientos" aria-label={`Ver historial de ${item.id}`}>🕓 Historial</button>
           {!esEstado(item.estado, ESTADOS.FUERA_DE_SERVICIO) ? (
             <>
@@ -485,7 +507,7 @@ export default function Inventory() {
             ))}
           </div>
         </td>
-        <td colSpan={2} className="centrado">
+        <td className="inventario-col-acciones">
           <button
             type="button"
             className="inventario-accion"
@@ -586,21 +608,23 @@ export default function Inventory() {
           </section>
         )}
 
-        <div className="inventario-buscador">
-          <span aria-hidden="true">🔍</span>
-          <input
-            type="search"
-            aria-label="Buscar equipos"
-            placeholder="Buscar por nombre, ID o ubicación..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+        <div className="inventario-herramientas">
+          <div className="inventario-buscador">
+            <span aria-hidden="true">🔍</span>
+            <input
+              type="search"
+              aria-label="Buscar equipos"
+              placeholder="Buscar por nombre, ID o ubicación..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
 
-        <label className="inventario-agrupar">
-          <input type="checkbox" checked={agrupar} onChange={(e) => setAgrupar(e.target.checked)} />
-          Agrupar equipos con el mismo nombre
-        </label>
+          <label className="inventario-agrupar">
+            <input type="checkbox" checked={agrupar} onChange={(e) => setAgrupar(e.target.checked)} />
+            Agrupar equipos con el mismo nombre
+          </label>
+        </div>
 
         {seleccion.size > 0 && (
           <div className="inventario-seleccion" role="status">
@@ -623,8 +647,7 @@ export default function Inventory() {
                 <th>INGRESO</th>
                 <th>ESTADO</th>
                 <th>ÚLTIMO USUARIO</th>
-                <th className="centrado">QR</th>
-                <th className="centrado">ACCIONES</th>
+                <th className="inventario-col-acciones">ACCIONES</th>
               </tr>
             </thead>
             {agrupar ? (
@@ -633,13 +656,13 @@ export default function Inventory() {
                 const abierto = abiertos.has(grupo.clave) || Boolean(busqueda);
                 return (
                   <tbody key={grupo.clave} className={`inventario-bloque${abierto ? " inventario-bloque--abierto" : ""}`}>
-                    {abierto && <tr className="inventario-espacio" aria-hidden="true"><td colSpan={9} /></tr>}
+                    {abierto && <tr className="inventario-espacio" aria-hidden="true"><td colSpan={8} /></tr>}
                     {filaGrupo(grupo)}
                     {abierto && (
                       <>
                         {grupo.equipos.map((item, i) => filaEquipo(item, i === grupo.equipos.length - 1 ? "ultimo" : "medio"))}
                         <tr className="inventario-grupo-fin">
-                          <td colSpan={9}>
+                          <td colSpan={8}>
                             <span>
                               Fin del grupo <b>{grupo.nombre}</b> · {grupo.equipos.length} equipos
                             </span>
@@ -650,7 +673,7 @@ export default function Inventory() {
                             )}
                           </td>
                         </tr>
-                        <tr className="inventario-espacio" aria-hidden="true"><td colSpan={9} /></tr>
+                        <tr className="inventario-espacio" aria-hidden="true"><td colSpan={8} /></tr>
                       </>
                     )}
                   </tbody>
@@ -674,6 +697,31 @@ export default function Inventory() {
         />
       )}
 
+      {fichaId && equipos.some((e) => e.id === fichaId) && (() => {
+        const equipo = equipos.find((e) => e.id === fichaId)!;
+        return (
+          <FichaEquipo
+            equipo={equipo}
+            onCerrar={() => setFichaId(null)}
+            onHistorial={() => {
+              setFichaId(null);
+              setHistorialId(equipo.id);
+            }}
+            onQR={() => void handleGenerateQR(equipo)}
+            onEstado={() => void handleToggleStatus(equipo)}
+          />
+        );
+      })()}
+
+      {prestando && (
+        <DialogoPrestamo
+          key={prestando.id}
+          equipo={prestando}
+          usuario={userData?.nombre || "Usuario Web"}
+          onCerrar={() => setPrestandoId(null)}
+        />
+      )}
+
       {asignando && (
         <DialogoUbicacion
           ids={[...seleccion]}
@@ -691,9 +739,19 @@ export default function Inventory() {
   );
 }
 
-function claseEstado(estado?: string): string {
-  if (esEstado(estado, ESTADOS.DISPONIBLE)) return "disponible";
-  if (esEstado(estado, ESTADOS.PRESTADO, ESTADOS.SIN_ENTREGAR)) return "prestado";
-  if (esEstado(estado, ESTADOS.NO_RESPONDE)) return "falta";
-  return "otro";
+// Cada tramo de la ubicación (Edificio › Espacio › Área) se mantiene en una sola línea
+// para que no quede, por ejemplo, el "1" de "LABORATORIO 1" solo en el renglón de abajo.
+function Ubicacion({ texto }: { texto: string }) {
+  if (!texto) return <span className="reporte-tenue">Sin edificio</span>;
+  return (
+    <>
+      {texto.split(" › ").map((parte, i) => (
+        <Fragment key={i}>
+          {i > 0 && " › "}
+          <span className="inventario-ubicacion__parte">{parte}</span>
+        </Fragment>
+      ))}
+    </>
+  );
 }
+

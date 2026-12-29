@@ -1,0 +1,166 @@
+/* Ficha del equipo: reutiliza el panel lateral del historial (.hist-*) y agrega sus secciones. */
+
+.ficha__id {
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+}
+
+.ficha .hist-panel__encabezado h2 {
+  margin-bottom: 8px;
+  line-height: 1.25;
+}
+
+.ficha__cuerpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 22px;
+  padding: 20px;
+}
+
+.ficha__titulo,
+.ficha__tenencia h3 {
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.ficha__tenencia {
+  padding: 16px;
+  border: 1px solid var(--border-color);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--bg-color);
+}
+
+.ficha__tenencia--prestamo {
+  border-left-color: var(--danger);
+}
+
+.ficha__tenencia--asignacion {
+  border-left-color: var(--info);
+}
+
+.ficha__tenencia--ninguna {
+  border-left-color: var(--success);
+}
+
+.ficha__quien {
+  margin-bottom: 12px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.ficha__nadie {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ficha__nota {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.ficha__nota b {
+  color: var(--text-color);
+}
+
+.ficha__datos {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.ficha__datos > div {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.ficha__datos dt {
+  color: var(--text-muted);
+}
+
+.ficha__datos dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ficha__tenue {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.ficha__vencido {
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: 11px;
+  vertical-align: 1px;
+}
+
+.ficha__movimientos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.ficha__movimientos li {
+  display: flex;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.ficha__movimientos li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ficha__linea {
+  overflow-wrap: anywhere;
+}
+
+.ficha__enlace {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ficha__enlace:hover {
+  text-decoration: underline;
+}
+
+.ficha__acciones {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-color);
+  background: var(--card-bg);
+}
+
+@media (max-width: 480px) {
+  .ficha__datos > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

@@ -5,11 +5,19 @@
   gap: 10px;
 }
 
+.inventario-herramientas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-bottom: 18px;
+}
+
 .inventario-buscador {
+  flex: 1 1 320px;
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 25px;
   padding: 12px 20px;
   background: var(--card-bg);
   border: 1px solid var(--border-color);
@@ -30,7 +38,95 @@
 }
 
 .inventario-tabla {
-  --tabla-ancho-minimo: 820px;
+  --tabla-ancho-minimo: 940px;
+}
+
+.inventario-tabla th,
+.inventario-tabla td {
+  padding-left: 10px;
+  padding-right: 10px;
+  vertical-align: middle;
+}
+
+.inventario-tabla .etiqueta {
+  padding: 4px 10px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.inventario-id {
+  white-space: nowrap;
+}
+
+/* Toda la fila abre la ficha del equipo; el ID es además un botón para usarlo con teclado. */
+.inventario-fila {
+  cursor: pointer;
+}
+
+.inventario-tabla tbody tr.inventario-fila:hover td {
+  background: var(--hover-bg);
+}
+
+.inventario-id__boton {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.inventario-id__boton:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.inventario-col-nombre {
+  min-width: 170px;
+}
+
+.inventario-col-ubicacion {
+  min-width: 150px;
+}
+
+.inventario-ubicacion__parte {
+  white-space: nowrap;
+}
+
+/* La columna de acciones queda fija a la derecha: aunque la tabla se desplace
+   de lado, los botones siempre están a la vista. */
+.inventario-tabla .inventario-col-acciones {
+  width: 1%;
+  white-space: nowrap;
+  text-align: left;
+}
+
+@media (min-width: 700px) {
+  .inventario-tabla .inventario-col-acciones {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    box-shadow: inset 1px 0 0 var(--border-color), -6px 0 8px -6px rgba(0, 0, 0, 0.12);
+  }
+
+  /* .tabla th usa opacity: 0.7; en la celda fija eso dejaría ver el texto que pasa por debajo. */
+  .inventario-tabla thead th.inventario-col-acciones {
+    background: var(--bg-color);
+    opacity: 1;
+    color: color-mix(in srgb, var(--text-color) 70%, var(--bg-color));
+  }
+
+  .inventario-tabla tbody td.inventario-col-acciones {
+    background: var(--card-bg);
+  }
+
+  .inventario-tabla tbody .inventario-grupo td.inventario-col-acciones {
+    background: var(--primary-soft);
+  }
+
+  .inventario-tabla tbody .inventario-hijo td.inventario-col-acciones {
+    background: color-mix(in srgb, var(--primary-soft) 40%, var(--card-bg));
+  }
 }
 
 .inventario-estado--disponible {
@@ -53,31 +149,46 @@
   color: #616161;
 }
 
-.inventario-qr {
-  padding: 8px 12px;
-  border: none;
-  border-radius: 6px;
-  background: #5e35b1;
-  color: #fff;
-  font-size: 13px;
-  font-weight: bold;
-  cursor: pointer;
+html.dark .inventario-estado--disponible {
+  background: rgba(76, 175, 80, 0.16);
+  color: #81c784;
+}
+
+html.dark .inventario-estado--prestado {
+  background: rgba(239, 83, 80, 0.16);
+  color: #ef9a9a;
+}
+
+html.dark .inventario-estado--falta {
+  background: rgba(236, 64, 122, 0.16);
+  color: #f48fb1;
+}
+
+html.dark .inventario-estado--otro {
+  background: rgba(255, 255, 255, 0.08);
+  color: #bdbdbd;
 }
 
 .inventario-fila-acciones {
   display: flex;
-  justify-content: center;
-  gap: 8px;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 6px;
 }
 
 .inventario-accion {
-  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
   border: 1px solid var(--border-color);
   border-radius: 6px;
   background: var(--bg-color);
   color: var(--text-color);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: bold;
+  line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
   transition: filter 0.15s ease;
@@ -91,6 +202,30 @@
   background: #fff0f0;
   color: #d32f2f;
   border-color: #ffcdd2;
+}
+
+.inventario-accion--qr {
+  background: #ede7f6;
+  color: #4527a0;
+  border-color: #d1c4e9;
+}
+
+html.dark .inventario-accion--qr {
+  background: #2a2140;
+  color: #c5b3f0;
+  border-color: #4a3a75;
+}
+
+html.dark .inventario-accion--baja {
+  background: #3a1a1a;
+  color: #ff8a80;
+  border-color: #5c2626;
+}
+
+html.dark .inventario-accion--reactivar {
+  background: #1b3320;
+  color: #81c784;
+  border-color: #2e5233;
 }
 
 .inventario-accion--reactivar {
@@ -155,13 +290,22 @@
   border-radius: 10px;
   background: var(--primary-soft);
   color: var(--text-color);
+  box-shadow: var(--shadow-sm);
+}
+
+/* En pantallas angostas la barra superior es fija: la barra de selección se
+   detiene debajo de ella en lugar de esconderse detrás. */
+@media (max-width: 900px) {
+  .inventario-seleccion {
+    top: calc(var(--topbar-height) + var(--space-2));
+  }
 }
 
 .inventario-agrupar {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin: -10px 0 18px;
+  white-space: nowrap;
   font-size: 14px;
   color: var(--text-color);
   cursor: pointer;
@@ -205,6 +349,8 @@
 }
 
 .inventario-grupo__cantidad {
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 2px 10px;
   border-radius: 999px;
   background: var(--primary);
@@ -235,7 +381,7 @@
 }
 
 .inventario-hijo td:nth-child(2) {
-  padding-left: 28px;
+  padding-left: 18px;
   white-space: nowrap;
 }
 
@@ -316,7 +462,7 @@
 }
 
 .inventario-fecha {
-  padding: 4px 6px;
+  padding: 3px 4px;
   border: 1px dashed transparent;
   border-radius: var(--radius-sm);
   background: none;
