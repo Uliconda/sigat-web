@@ -47,6 +47,9 @@ function fechaPrestamo(valor: unknown): Date | null {
   return Number.isNaN(fecha.getTime()) ? null : fecha;
 }
 
+/** Convierte una fecha guardada (texto ISO o timestamp heredado de Firebase) en Date; null si no es válida. */
+export const fechaDe = fechaPrestamo;
+
 export function esPrestamoVencido(equipo: Equipo, ahora: number = Date.now()): boolean {
   if (esEstado(equipo.estado, ESTADOS.NO_RESPONDE)) return true;
   if (!esEstado(equipo.estado, ESTADOS.PRESTADO)) return false;

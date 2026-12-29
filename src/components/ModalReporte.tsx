@@ -5,6 +5,7 @@ interface ModalReporteProps {
   titulo: string;
   descripcion: string;
   textoGenerar: string;
+  textoGenerando?: string;
   generando: boolean;
   puedeGenerar: boolean;
   onGenerar: () => void;
@@ -16,6 +17,7 @@ export function ModalReporte({
   titulo,
   descripcion,
   textoGenerar,
+  textoGenerando = "Generando...",
   generando,
   puedeGenerar,
   onGenerar,
@@ -51,7 +53,7 @@ export function ModalReporte({
             Cancelar
           </button>
           <button type="button" className="boton-pdf" onClick={onGenerar} disabled={generando || !puedeGenerar}>
-            {generando ? "Generando..." : textoGenerar}
+            {generando ? textoGenerando : textoGenerar}
           </button>
         </div>
       </div>

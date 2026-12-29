@@ -159,10 +159,23 @@
   color: var(--text-color);
 }
 
-.dialogo-ubicacion select {
+.dialogo-ubicacion select,
+.dialogo-ubicacion input {
   padding: 10px;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   background: var(--input-bg);
   color: var(--text-color);
+}
+
+.dialogo-prestamo__tipos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dialogo-prestamo__tipos span {
+  width: 100%;
+  font-weight: 600;
 }

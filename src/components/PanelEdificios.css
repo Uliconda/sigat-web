@@ -52,6 +52,11 @@
   color: var(--magenta);
 }
 
+.panel-edificios__detalle > span,
+.panel-edificios__detalle > b {
+  white-space: nowrap;
+}
+
 .panel-edificios__acciones {
   position: absolute;
   top: 8px;

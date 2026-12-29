@@ -191,7 +191,7 @@ export function PanelEdificios({
                 <span className="panel-edificios__nombre">{r.edificio === SIN_EDIFICIO ? "📦" : "🏢"} {r.edificio}</span>
                 <span className="panel-edificios__total">{r.total} equipos</span>
                 <span className="panel-edificios__detalle">
-                  {r.prestados} prestados · {r.vencidos > 0 ? <b>{r.vencidos} vencidos</b> : "0 vencidos"} · {r.fueraDeServicio} baja
+                  <span>{r.prestados} prestados</span> · {r.vencidos > 0 ? <b>{r.vencidos} vencidos</b> : <span>0 vencidos</span>} · <span>{r.fueraDeServicio} baja</span>
                 </span>
               </button>
               {fila && (
